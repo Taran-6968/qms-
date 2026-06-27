@@ -1,0 +1,82 @@
+Created At: 2026-06-26T02:18:21Z
+Completed At: 2026-06-26T02:18:21Z
+File Path: `file:///c:/Users/amand/Downloads/qms/frontend/src/pages/Dashboard.jsx`
+Total Lines: 871
+Total Bytes: 35381
+Showing lines 317 to 850
+The following code has been modified to include a line number before every line, in the format: <line_number>: <original_line>. Please note that any changes targeting the original code should remove the line number, colon, and leading space.
+317: const UserDashboard = () => {
+318:   const { user } = useAuth();
+319:   const [myToken, setMyToken] = useState(null);
+320:   const [myNextAppt, setMyNextAppt] = useState(null);
+321:   const [unreadCount, setUnreadCount] = useState(0);
+322:   const [loading, setLoading] = useState(true);
+323:   const [newToken, setNewToken] = useState(null);
+324:   const [liveQueueData, setLiveQueueData] = useState(null);
+325: 
+326:   const [branches, setBranches] = useState([]);
+327:   const [services, setServices] = useState([]);
+328:   const [recommendations, setRecommendations] = useState([]);
+329:   const [selectedBranch, setSelectedBranch] = useState("");
+330:   const [selectedService, setSelectedService] = useState("");
+331:   
+332:   const getTodayStr = () => new Date().toISOString().split("T")[0];
+333:   const getTimeStr = () => {
+334:     const d = new Date();
+335:     const pad = (n) => String(n).padStart(2, "0");
+336:     return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+337:   };
+338: 
+339:   const [reqDate, setReqDate] = useState(getTodayStr());
+340:   const [reqTime, setReqTime] = useState(getTimeStr());
+341:   const [notes, setNotes] = useState("");
+342:   const [booking, setBooking] = useState(false);
+343: 
+344:   const load = async () => {
+345:     try {
+346:       const [tokenRes, apptRes, notifRes, branchesRes, servicesRes, aiRes] = await Promise.all([
+347:         api.get("/tokens"),
+348:         api.get("/appointments"),
+349:         api.get("/notifications?isRead=false&limit=1"),
+350:         api.get("/branches"),
+351:  
+<truncated 22336 bytes>
+:           </div>
+814:         ) : (
+815:           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+816:             <p className="text-sm text-[var(--nm-text-muted)] font-medium">No upcoming appointments.</p>
+817:             <Link
+818:               to="/appointments"
+819:               className="nm-btn-primary h-10 px-6 rounded-full flex items-center justify-center"
+820:             >
+821:               Book Now
+822:             </Link>
+823:           </div>
+824:         )}
+825:       </div>
+826: 
+827:       <div className="grid gap-6 sm:grid-cols-3">
+828:         <Link
+829:           to="/tokens"
+830:           className="nm-card nm-card-interactive flex flex-col gap-2 p-5 text-decoration-none group"
+831:         >
+832:           <div className="flex items-center gap-2 text-[var(--nm-text)]">
+833:             <ListTodo className="h-4 w-4 text-[var(--nm-accent-dark)] group-hover:scale-110 transition-transform" />
+834:             <p className="text-sm font-bold">My Tokens</p>
+835:           </div>
+836:           <p className="text-xs text-[var(--nm-text-muted)] font-medium">View and manage your queue tokens.</p>
+837:         </Link>
+838: 
+839:         <Link
+840:           to="/appointments"
+841:           className="nm-card nm-card-interactive flex flex-col gap-2 p-5 text-decoration-none group"
+842:         >
+843:           <div className="flex items-center gap-2 text-[var(--nm-text)]">
+844:             <Clock3 className="h-4 w-4 text-[var(--nm-accent-dark)] group-hover:scale-110 transition-transform" />
+845:             <p className="text-sm font-bold">My Appointments</p>
+846:           </div>
+847:           <p className="text-xs text-[var(--nm-text-muted)] font-medium">Book or check scheduled visits.</p>
+848:         </Link>
+849: 
+850:         <Link
+The above content does NOT show the entire file contents. If you need to view any lines of the file which were not shown to complete your task, call this tool again to view those lines.

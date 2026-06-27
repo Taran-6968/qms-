@@ -1,0 +1,87 @@
+Created At: 2026-06-25T11:16:51Z
+Completed At: 2026-06-25T11:16:51Z
+File Path: `file:///c:/Users/amand/Downloads/qms/frontend/src/pages/Dashboard.jsx`
+Total Lines: 531
+Total Bytes: 19876
+Showing lines 310 to 450
+The following code has been modified to include a line number before every line, in the format: <line_number>: <original_line>. Please note that any changes targeting the original code should remove the line number, colon, and leading space.
+310:       )}
+311:     </section>
+312:   );
+313: };
+314: 
+315: // ─── User Dashboard ───────────────────────────────────────────────────────────
+316: 
+317: const UserDashboard = () => {
+318:   const { user } = useAuth();
+319:   const [myToken, setMyToken] = useState(null);
+320:   const [myNextAppt, setMyNextAppt] = useState(null);
+321:   const [unreadCount, setUnreadCount] = useState(0);
+322:   const [loading, setLoading] = useState(true);
+323: 
+324:   useEffect(() => {
+325:     const load = async () => {
+326:       try {
+327:         const [tokenRes, apptRes, notifRes] = await Promise.all([
+328:           api.get("/tokens"),
+329:           api.get("/appointments"),
+330:           api.get("/notifications?isRead=false&limit=1"),
+331:         ]);
+332: 
+333:         const tokens = tokenRes?.data?.tokens ?? tokenRes?.data ?? [];
+334:         const activeToken = Array.isArray(tokens)
+335:           ? tokens.find((t) => ["waiting", "called", "serving"].includes(t.status))
+336:           : null;
+337:         setMyToken(activeToken || null);
+338: 
+339:         const appts = apptRes?.data?.appointments ?? apptRes?.data ?? [];
+340:         const upcoming = Array.isArray(appts)
+341:           ? appts
+342:               .filter((a) => a.status === "pending" || a.status === "confirmed")
+343:               .sort(
+344:                 (a, b) =>
+345:                   new Date(a.preferredSlotStartTime) -
+346:                  
+<truncated 2713 bytes>
+xt)]">{myToken.queuePosition ?? "—"}</span>
+411:               </p>
+412:             </div>
+413: 
+414:             <Link
+415:               to="/tokens"
+416:               className="nm-btn-secondary h-10 px-6 rounded-full flex items-center justify-center"
+417:             >
+418:               View Token
+419:             </Link>
+420:           </div>
+421:         ) : (
+422:           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+423:             <p className="text-sm text-[var(--nm-text-muted)] font-medium">No active token right now.</p>
+424:             <Link
+425:               to="/tokens"
+426:               className="nm-btn-primary h-10 px-6 rounded-full flex items-center justify-center"
+427:             >
+428:               Get Token
+429:             </Link>
+430:           </div>
+431:         )}
+432:       </div>
+433: 
+434:       <div className={cardClass}>
+435:         <p className="mb-4 text-xs font-semibold uppercase tracking-[0.16em] text-[var(--nm-text-muted)]">
+436:           Next Appointment
+437:         </p>
+438: 
+439:         {myNextAppt ? (
+440:           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+441:             <div>
+442:               <p className="text-lg font-bold text-[var(--nm-text)]">
+443:                 {myNextAppt.service?.name || "Service"}
+444:               </p>
+445:               <p className="text-sm text-[var(--nm-text-muted)] font-medium">{myNextAppt.branch?.name || "Branch"}</p>
+446:               <p className="mt-1 text-sm text-[var(--nm-accent-dark)] font-semibold">
+447:                 {new Date(myNextAppt.preferredSlotStartTime).toLocaleString("en-IN", {
+448:                   day: "numeric",
+449:                   month: "short",
+450:                   hour: "2-digit",
+The above content does NOT show the entire file contents. If you need to view any lines of the file which were not shown to complete your task, call this tool again to view those lines.
