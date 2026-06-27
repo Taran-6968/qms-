@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Clock3, CheckCircle2, XCircle, Activity, CalendarCheck, MapPin, Plus, FileText } from "lucide-react";
+import { Clock3, CheckCircle2, XCircle, Activity, CalendarCheck, MapPin, Plus, FileText, PhoneCall, Phone } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "../services/api";
 import EmptyState from "../components/EmptyState";
@@ -227,6 +227,25 @@ const UserBookings = () => {
                 Contact the hospital directly for any cancellations.
               </li>
             </ul>
+          </div>
+
+          {/* Emergency / Help Desk Widget */}
+          <div className="nm-card p-6 rounded-[2rem] bg-gradient-to-br from-[rgba(var(--nm-danger-rgb),0.05)] to-transparent border border-[rgba(var(--nm-danger-rgb),0.1)] space-y-4">
+            <h3 className="text-[10px] font-black uppercase tracking-[0.2em] text-[var(--nm-danger)] flex items-center gap-2">
+              <PhoneCall className="h-4 w-4" /> Emergency Help
+            </h3>
+            <p className="text-xs font-bold text-[var(--nm-text-muted)] leading-relaxed">
+              Need immediate assistance? Our support desk is available 24/7.
+            </p>
+            <div className="flex items-center gap-3 nm-inset p-3 rounded-2xl bg-[rgba(255,255,255,0.5)]">
+              <div className="w-10 h-10 nm-card rounded-full flex items-center justify-center overflow-hidden border-2 border-white">
+                <img src="/support_icon.png?v=2" alt="Emergency" className="w-full h-full object-cover" />
+              </div>
+              <div>
+                <p className="text-[9px] font-black uppercase tracking-widest text-[var(--nm-text-muted)]">Toll Free</p>
+                <p className="text-sm font-black text-[var(--nm-text)]">1-800-HOSPITAL</p>
+              </div>
+            </div>
           </div>
         </div>
       </div>
