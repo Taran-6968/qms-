@@ -60,6 +60,15 @@ const visitHistorySchema = new Schema(
       type: Boolean,
       default: false,
     },
+    rating: {
+      type: Number,
+      min: 1,
+      max: 5,
+    },
+    comment: {
+      type: String,
+      trim: true,
+    },
   },
   {
     timestamps: false,

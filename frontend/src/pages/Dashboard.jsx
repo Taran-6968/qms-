@@ -1,34 +1,27 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import api from '../services/api';
 import { toast } from 'react-hot-toast';
+import html2canvas from 'html2canvas';
 import {
   ListTodo, Clock3, Activity, CheckCircle2, Zap, Bell, Building2, 
   ChevronRight, User, Phone, Edit, UserX, Star, HelpCircle, Settings, 
-  LogOut, Users, Calendar, ArrowRight, UserCheck, FastForward
+  LogOut, Users, Calendar, ArrowRight, UserCheck, FastForward, Download, Share2, Search, MapPin
 } from 'lucide-react';
 
-// --- ADMIN DASHBOARD ---
-const StatCard = ({ title, value, icon: Icon, colorClass = "text-[var(--nm-accent)]" }) => (
-  <div className="nm-card flex items-center gap-4 border-l-4 border-[var(--nm-accent)]">
-    <div className={`h-12 w-12 nm-inset rounded-full flex items-center justify-center ${colorClass}`}>
-      <Icon className="h-6 w-6" />
-    </div>
-    <div>
-      <p className="text-xs font-bold uppercase tracking-wider text-[var(--nm-text-muted)] mb-1">{title}</p>
-      <h3 className="text-2xl font-black text-[var(--nm-text)]">{value}</h3>
-    </div>
-  </div>
-);
+import StatCard from '../components/StatCard';
 
 const AdminDashboard = () => {
+  const { role, user } = useAuth();
   const [queueData, setQueueData] = useState(null);
   const [staffData, setStaffData] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const fetchDashboardData = async () => {
+  const fetchDashboardData = async (silent = false) => {
     try {
+      if (silent) setRefreshing(true);
       const [qRes, sumRes, staffRes] = await Promise.all([
         api.get('/tokens/queue-status'),
         api.get('/dashboard/summary'),
@@ -43,20 +36,21 @@ const AdminDashboard = () => {
       console.error('Failed to load admin dashboard.', err);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   };
 
   useEffect(() => {
     fetchDashboardData();
-    const interval = setInterval(fetchDashboardData, 15000);
+    const interval = setInterval(() => fetchDashboardData(true), 15000);
     return () => clearInterval(interval);
   }, []);
 
   const handleCallNext = async (tokenId) => {
     try {
-      await api.patch(`/tokens/${tokenId}/status`, { status: 'serving' });
-      toast.success('Patient called successfully.');
-      fetchDashboardData();
+      await api.patch(`/tokens/${tokenId}/status`, { status: 'called' });
+      toast.success('Patient called — please proceed to counter!');
+      fetchDashboardData(true);
     } catch (err) {
       toast.error('Failed to call patient.');
     }
@@ -65,10 +59,20 @@ const AdminDashboard = () => {
   const handleComplete = async (tokenId) => {
     try {
       await api.patch(`/tokens/${tokenId}/status`, { status: 'served' });
-      toast.success('Patient marked completed.');
-      fetchDashboardData();
+      toast.success('Patient marked as served ✓');
+      fetchDashboardData(true);
     } catch (err) {
       toast.error('Failed to mark complete.');
+    }
+  };
+
+  const handleStartServing = async (tokenId) => {
+    try {
+      await api.patch(`/tokens/${tokenId}/status`, { status: 'serving' });
+      toast.success('Service started!');
+      fetchDashboardData(true);
+    } catch (err) {
+      toast.error('Failed to start serving.');
     }
   };
 
@@ -76,9 +80,19 @@ const AdminDashboard = () => {
     try {
       await api.patch(`/tokens/${tokenId}/status`, { status: 'no_show' });
       toast.success('Patient skipped.');
-      fetchDashboardData();
+      fetchDashboardData(true);
     } catch (err) {
       toast.error('Failed to skip patient.');
+    }
+  };
+
+  const handleToggleBreak = async (counterId, currentlyOnBreak) => {
+    try {
+      await api.patch(`/counters/${counterId}/status`, { status: currentlyOnBreak ? 'resume' : 'break' });
+      toast.success(currentlyOnBreak ? 'Resumed from break.' : 'Queue paused for break.');
+      fetchDashboardData(true);
+    } catch (err) {
+      toast.error('Failed to toggle break status.');
     }
   };
 
@@ -93,45 +107,58 @@ const AdminDashboard = () => {
   const avgWait = queueData?.summary?.avgWaitMinutes != null ? `${queueData.summary.avgWaitMinutes}m` : '15m';
 
   return (
-    <section className="space-y-8 nm-fade-in max-w-7xl mx-auto">
-      <div className="flex flex-col sm:flex-row justify-between items-end mb-6">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--nm-accent-dark)]">Control Center</p>
-          <h1 className="mt-2 text-[32px] font-black leading-none text-[var(--nm-text)]">👨‍💼 Admin Dashboard</h1>
+    <section className="space-y-6">
+      <div className="nm-card">
+        <div className="flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
+          <div>
+            <p className="text-xs font-medium uppercase tracking-[0.16em] text-[var(--nm-text-muted)]">
+              Control Center
+            </p>
+            <h1 className="mt-2 text-[32px] font-medium leading-none text-[var(--nm-text)]">
+              {role === 'staff' ? 'Staff Dashboard' : 'Admin Dashboard'}
+            </h1>
+            <p className="mt-3 max-w-2xl text-sm text-[var(--nm-text-muted)]">
+              Overview of today's queue, live tracking, and staff performance.
+            </p>
+          </div>
         </div>
-      </div>
 
-      {/* Top Stats */}
-      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-5">
-        <StatCard title="Today's Patients" value={totalTokens} icon={Users} colorClass="text-[var(--nm-text)]" />
-        <StatCard title="Waiting" value={waitingTokens} icon={Clock3} colorClass="text-[var(--nm-accent)]" />
-        <StatCard title="Serving" value={servingTokens} icon={Activity} colorClass="text-[var(--nm-success)]" />
-        <StatCard title="Completed" value={completedTokens} icon={CheckCircle2} colorClass="text-[var(--nm-text)]" />
-        <StatCard title="Avg Wait" value={avgWait} icon={Activity} colorClass="text-[var(--nm-danger)]" />
+        <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+          <StatCard title="Total Patients" value={totalTokens} subtitle="Today's queue" icon={Users} />
+          <StatCard title="Waiting" value={waitingTokens} subtitle="In lobby" icon={Clock3} />
+          <StatCard title="Serving" value={servingTokens} subtitle="Currently with doc" icon={Activity} />
+          <StatCard title="Completed" value={completedTokens} subtitle="Served today" icon={CheckCircle2} />
+          <StatCard title="Avg Wait" value={avgWait} subtitle="Estimated time" icon={Activity} />
+        </div>
       </div>
 
       <div className="grid lg:grid-cols-3 gap-8">
         
         {/* Main Live Queue Table */}
-        <div className="lg:col-span-2 nm-card overflow-hidden p-0 flex flex-col">
-          <div className="p-6 border-b border-[rgba(163,177,198,0.2)] bg-[rgba(163,177,198,0.05)]">
-            <h2 className="text-xl font-black text-[var(--nm-text)] uppercase tracking-wider flex items-center gap-2">
+        <div className="lg:col-span-2 nm-card flex flex-col">
+          <div className="mb-6">
+            <h2 className="text-xl font-medium text-[var(--nm-text)] flex items-center gap-2">
               <FastForward className="h-5 w-5 text-[var(--nm-accent)]" /> Live Queue
             </h2>
           </div>
-          <div className="overflow-x-auto p-4">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-[rgba(163,177,198,0.2)]">
-                  <th className="px-4 py-3 text-xs font-black uppercase tracking-wider text-[var(--nm-text-muted)]">Token</th>
-                  <th className="px-4 py-3 text-xs font-black uppercase tracking-wider text-[var(--nm-text-muted)]">Patient Name</th>
-                  <th className="px-4 py-3 text-xs font-black uppercase tracking-wider text-[var(--nm-text-muted)]">Doctor / Service</th>
-                  <th className="px-4 py-3 text-xs font-black uppercase tracking-wider text-[var(--nm-text-muted)] text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[rgba(163,177,198,0.1)]">
+          <div className="nm-table-wrap">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left nm-table">
+                <thead>
+                  <tr>
+                    <th>Token</th>
+                    <th>Patient Name</th>
+                    <th>Priority</th>
+                    <th>Doctor / Service</th>
+                    {role === 'staff' && <th className="text-right">Action</th>}
+                  </tr>
+                </thead>
+                <tbody>
                 {(queueData?.tokens || []).map(t => (
-                  <tr key={t._id} className="hover:bg-[rgba(163,177,198,0.05)] transition-colors">
+                  <tr key={t._id} className={`hover:bg-[rgba(163,177,198,0.05)] transition-colors ${
+                    t.priority === 'emergency' ? 'bg-red-50/40 border-l-4 border-red-400' :
+                    t.priority === 'vip'       ? 'bg-yellow-50/30 border-l-4 border-yellow-400' : ''
+                  }`}>
                     <td className="px-4 py-4">
                       <p className="font-black text-[var(--nm-text)] text-lg leading-none mb-1.5">{t.tokenNo}</p>
                       <span className={`inline-block px-2 py-0.5 rounded-full font-black uppercase text-[9px] tracking-widest ${
@@ -141,18 +168,43 @@ const AdminDashboard = () => {
                       </span>
                     </td>
                     <td className="px-4 py-4 font-bold text-[var(--nm-text-muted)]">{t.user?.name || "Walk-in Patient"}</td>
-                    <td className="px-4 py-4 font-bold text-[var(--nm-text-muted)]">{t.counter?.name || t.service?.name || "Dr. Sharma"}</td>
-                    <td className="px-4 py-4 flex justify-end gap-2">
-                      {t.status === 'waiting' && (
-                        <>
-                          <button onClick={() => handleCallNext(t._id)} className="nm-btn-primary !h-8 !px-4 !py-0 !rounded-full text-xs font-bold">Call Next</button>
-                          <button onClick={() => handleSkip(t._id)} className="nm-btn-danger !h-8 !px-3 !py-0 !rounded-full text-xs font-bold">Skip</button>
-                        </>
+                    <td className="px-4 py-4">
+                      {t.priority === 'emergency' && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-widest bg-red-100 text-red-600 animate-pulse">🚨 Emergency</span>
                       )}
-                      {(t.status === 'serving' || t.status === 'called') && (
-                        <button onClick={() => handleComplete(t._id)} className="nm-btn-success !h-8 !px-4 !py-0 !rounded-full text-xs font-bold">Complete</button>
+                      {t.priority === 'vip' && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-widest bg-yellow-100 text-yellow-700">⭐ VIP</span>
+                      )}
+                      {t.priority === 'senior' && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-widest bg-blue-100 text-blue-600">👴 Senior</span>
+                      )}
+                      {(!t.priority || t.priority === 'normal') && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-widest bg-gray-100 text-gray-500">Normal</span>
                       )}
                     </td>
+                    <td className="px-4 py-4 font-bold text-[var(--nm-text-muted)]">{t.counter?.name || t.service?.name || "—"}</td>
+                    {role === 'staff' && (
+                      <td className="px-4 py-4 flex justify-end gap-2">
+                        {/* waiting → Call Next + Skip */}
+                        {t.status === 'waiting' && (
+                          <>
+                            <button onClick={() => handleCallNext(t._id)} className="nm-btn-primary !h-8 !px-4 !py-0 !rounded-full text-xs font-bold">Call Next</button>
+                            <button onClick={() => handleSkip(t._id)} className="nm-btn-danger !h-8 !px-3 !py-0 !rounded-full text-xs font-bold">Skip</button>
+                          </>
+                        )}
+                        {/* called → Start Serving + Mark as Done */}
+                        {t.status === 'called' && (
+                          <>
+                            <button onClick={() => handleStartServing(t._id)} className="nm-btn-accent !h-8 !px-4 !py-0 !rounded-full text-xs font-bold">▶ Start Serving</button>
+                            <button onClick={() => handleComplete(t._id)} className="nm-btn-success !h-8 !px-4 !py-0 !rounded-full text-xs font-bold">Mark as Done</button>
+                          </>
+                        )}
+                        {/* serving → Mark as Done only */}
+                        {t.status === 'serving' && (
+                          <button onClick={() => handleComplete(t._id)} className="nm-btn-success !h-8 !px-4 !py-0 !rounded-full text-xs font-bold">Mark as Done</button>
+                        )}
+                      </td>
+                    )}
                   </tr>
                 ))}
                 {!(queueData?.tokens?.length) && (
@@ -164,28 +216,39 @@ const AdminDashboard = () => {
             </table>
           </div>
         </div>
+      </div>
 
         {/* Right Sidebar - Analytics & Doctors */}
-        <div className="space-y-8">
+        <div className="space-y-6">
           {/* Doctor Availability */}
-          <div className="nm-card p-0 overflow-hidden">
-            <div className="p-5 border-b border-[rgba(163,177,198,0.2)] bg-[rgba(163,177,198,0.05)]">
-              <h2 className="text-base font-black text-[var(--nm-text)] uppercase tracking-wider flex items-center gap-2">
-                <UserCheck className="h-4 w-4 text-[var(--nm-accent)]" /> Doctor Availability
+          <div className="nm-card flex flex-col">
+            <div className="mb-6">
+              <h2 className="text-xl font-medium text-[var(--nm-text)] flex items-center gap-2">
+                <UserCheck className="h-5 w-5 text-[var(--nm-accent)]" /> Doctor Availability
               </h2>
             </div>
-            <div className="p-5 space-y-4">
+            <div className="space-y-4">
               {staffData.length > 0 ? staffData.map((staff, idx) => (
                 <div key={idx} className="nm-inset p-4 rounded-xl flex items-center justify-between">
                   <div>
                     <h4 className="font-bold text-[var(--nm-text)] text-sm">{staff.counterName || "Doctor"}</h4>
-                    <span className={`text-[10px] font-black uppercase tracking-wider ${staff.isOpen ? 'text-[var(--nm-success)]' : 'text-[var(--nm-danger)]'}`}>
-                      {staff.isOpen ? 'Available' : 'Busy'}
+                    <span className={`text-[10px] font-black uppercase tracking-wider ${staff.isOnBreak ? 'text-[var(--nm-accent)]' : staff.isOpen ? 'text-[var(--nm-success)]' : 'text-[var(--nm-danger)]'}`}>
+                      {staff.isOnBreak ? 'On Break ☕' : staff.isOpen ? 'Available' : 'Busy'}
                     </span>
                   </div>
-                  <div className="text-right">
-                    <span className="block text-xl font-black text-[var(--nm-accent-dark)]">{staff.totalServed || 0}</span>
-                    <span className="text-[10px] font-bold uppercase text-[var(--nm-text-muted)]">Patients</span>
+                  <div className="text-right flex items-center gap-4">
+                    {user?.email === staff.staffEmail && staff.isOpen && (
+                      <button 
+                        onClick={() => handleToggleBreak(staff.counterId, staff.isOnBreak)}
+                        className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest ${staff.isOnBreak ? 'bg-[var(--nm-success)] text-white' : 'bg-[var(--nm-accent)] text-white'} shadow-md hover:scale-105 transition-transform`}
+                      >
+                        {staff.isOnBreak ? 'Resume' : 'Take Break'}
+                      </button>
+                    )}
+                    <div>
+                      <span className="block text-xl font-black text-[var(--nm-accent-dark)]">{staff.totalServed || 0}</span>
+                      <span className="text-[10px] font-bold uppercase text-[var(--nm-text-muted)]">Patients</span>
+                    </div>
                   </div>
                 </div>
               )) : (
@@ -217,13 +280,13 @@ const AdminDashboard = () => {
           </div>
 
           {/* Today's Analytics */}
-          <div className="nm-card p-0 overflow-hidden">
-            <div className="p-5 border-b border-[rgba(163,177,198,0.2)] bg-[rgba(163,177,198,0.05)]">
-              <h2 className="text-base font-black text-[var(--nm-text)] uppercase tracking-wider flex items-center gap-2">
-                <Activity className="h-4 w-4 text-[var(--nm-accent)]" /> Today's Analytics
+          <div className="nm-card flex flex-col">
+            <div className="mb-6">
+              <h2 className="text-xl font-medium text-[var(--nm-text)] flex items-center gap-2">
+                <Activity className="h-5 w-5 text-[var(--nm-accent)]" /> Today's Analytics
               </h2>
             </div>
-            <div className="p-5 grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 gap-4">
               <div className="nm-inset p-4 rounded-xl text-center flex flex-col justify-center">
                 <p className="text-[10px] font-black uppercase tracking-wider text-[var(--nm-text-muted)] mb-1">Average Wait</p>
                 <p className="text-lg font-black text-[var(--nm-text)]">{avgWait}</p>
@@ -261,14 +324,66 @@ const UserDashboard = () => {
   // Booking state
   const [activeTab, setActiveTab] = useState('book');
   const [branches, setBranches] = useState([]);
+  const [searchQuery, setSearchQuery] = useState("");
+  const filteredBranches = branches.filter(b => b.name.toLowerCase().includes(searchQuery.toLowerCase()) || (b.address && b.address.toLowerCase().includes(searchQuery.toLowerCase())));
+
+  const handleSearchSelect = (branchId) => {
+    setBookingForm(prev => ({ ...prev, branch: branchId }));
+    setSearchQuery("");
+    if (myToken) {
+      setShowBookingForm(true);
+      setTimeout(() => {
+        const formEl = document.getElementById('booking-form-area');
+        if (formEl) formEl.scrollIntoView({ behavior: 'smooth' });
+      }, 100);
+    }
+  };
   const [services, setServices] = useState([]);
-  const [bookingForm, setBookingForm] = useState({ branch: "", service: "", date: "" });
-  const [isBooking, setIsBooking] = useState(false);
-  const [queueStatusData, setQueueStatusData] = useState(null);
+  const [bookingForm, setBookingForm] = useState({ branch: '', service: '' });
   const [showAllServices, setShowAllServices] = useState(false);
+  const lastToastedNotifId = useRef(null);
+  
+  // Real-time queue info state (from token endpoint)
+  const [queueStatusData, setQueueStatusData] = useState(null);
+
+  const downloadTicket = async () => {
+    const element = document.getElementById('digital-token-card');
+    if (!element) return;
+    try {
+      const canvas = await html2canvas(element, { scale: 2, backgroundColor: null });
+      const dataUrl = canvas.toDataURL('image/png');
+      const link = document.createElement('a');
+      link.download = `QueueFlow-Token-${myToken.tokenNo}.png`;
+      link.href = dataUrl;
+      link.click();
+      toast.success('Ticket downloaded successfully!');
+    } catch (err) {
+      toast.error('Failed to download ticket.');
+    }
+  };
+
+  const shareTicket = async () => {
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: 'My QueueFlow Token',
+          text: `My token number is ${myToken.tokenNo}. I am currently waiting in the live queue.`,
+          url: window.location.origin + '/dashboard',
+        });
+        toast.success('Ticket shared successfully!');
+      } catch (err) {
+        if (err.name !== 'AbortError') {
+          toast.error('Failed to share ticket.');
+        }
+      }
+    } else {
+      toast.error('Web Share API not supported on this browser.');
+    }
+  };
   
   const location = useLocation();
   const [showBookingForm, setShowBookingForm] = useState(location.state?.showBooking || false);
+  const [isBooking, setIsBooking] = useState(false);
 
   const load = async () => {
     try {
@@ -308,7 +423,32 @@ const UserDashboard = () => {
       setMyNextAppt(upcoming || null);
 
       const notifs = notifRes?.data?.notifications ?? notifRes?.data ?? [];
-      setUnreadNotifications(Array.isArray(notifs) ? notifs : []);
+      const unread = Array.isArray(notifs) ? notifs : [];
+      setUnreadNotifications(unread);
+      
+      if (unread.length > 0 && unread[0]._id !== lastToastedNotifId.current) {
+        toast.custom((t) => (
+          <div className={`${t.visible ? 'animate-enter' : 'animate-leave'} max-w-md w-full bg-white shadow-lg rounded-2xl pointer-events-auto flex ring-1 ring-black ring-opacity-5`}>
+            <div className="flex-1 w-0 p-4">
+              <div className="flex items-start">
+                <div className="flex-shrink-0 pt-0.5">
+                  <Bell className="h-10 w-10 text-[var(--nm-accent)] animate-bounce" />
+                </div>
+                <div className="ml-3 flex-1">
+                  <p className="text-sm font-black text-gray-900">{unread[0].title}</p>
+                  <p className="mt-1 text-sm text-gray-500">{unread[0].message}</p>
+                </div>
+              </div>
+            </div>
+            <div className="flex border-l border-gray-200">
+              <button onClick={() => toast.dismiss(t.id)} className="w-full border border-transparent rounded-none rounded-r-2xl p-4 flex items-center justify-center text-sm font-black text-[var(--nm-accent)] hover:text-[var(--nm-accent-dark)] focus:outline-none">
+                Close
+              </button>
+            </div>
+          </div>
+        ), { duration: 5000, position: 'top-right', id: 'new-notif-toast' });
+        lastToastedNotifId.current = unread[0]._id;
+      }
       
       const bData = branchRes?.data?.branches || branchRes?.data || [];
       const sData = serviceRes?.data?.services || serviceRes?.data || [];
@@ -390,7 +530,43 @@ const UserDashboard = () => {
   // --- NOT JOINED STATE ---
   if (!myToken || showBookingForm) {
     return (
-      <section className="nm-fade-in max-w-6xl mx-auto pb-10">
+      <section className="nm-fade-in max-w-6xl mx-auto flex flex-col">
+        {/* Top Bar for Not Joined State */}
+        <div className="flex justify-end items-center mb-6 shrink-0 gap-4 w-full">
+          
+          {/* Global Search Bar */}
+          <div className="flex-1 relative z-40">
+            <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+              <Search className="h-5 w-5 text-[var(--nm-text-muted)]" />
+            </div>
+            <input 
+              type="text" 
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search nearby hospitals or clinics..." 
+              className="w-full nm-inset pl-12 pr-4 py-3.5 rounded-full text-sm font-semibold text-[var(--nm-text)] placeholder-[var(--nm-text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--nm-accent)]"
+            />
+            <button className="absolute inset-y-2 right-2 bg-[var(--nm-accent)] text-white px-4 rounded-full text-xs font-black uppercase tracking-widest hover:bg-[var(--nm-accent-dark)] transition-colors shadow-md">
+              Find
+            </button>
+            
+            {searchQuery && (
+              <div className="absolute top-full mt-2 w-full nm-card p-2 max-h-60 overflow-y-auto z-50 rounded-2xl shadow-2xl border border-[rgba(255,255,255,0.2)]">
+                {filteredBranches.length > 0 ? filteredBranches.map(b => (
+                  <div key={b._id} onClick={() => handleSearchSelect(b._id)} className="p-3 hover:bg-[rgba(163,177,198,0.1)] rounded-xl cursor-pointer transition-colors border-b border-[rgba(163,177,198,0.1)] last:border-0">
+                    <p className="font-bold text-sm text-[var(--nm-text)]">{b.name}</p>
+                    {b.address && <p className="text-xs text-[var(--nm-text-muted)] truncate">{b.address}</p>}
+                  </div>
+                )) : (
+                  <p className="p-4 text-center text-sm font-semibold text-[var(--nm-text-muted)]">No hospitals found</p>
+                )}
+              </div>
+            )}
+          </div>
+
+
+        </div>
+        
         <div className="grid lg:grid-cols-3 gap-8">
           
           {/* LEFT COLUMN: Main Action Area */}
@@ -433,7 +609,7 @@ const UserDashboard = () => {
                 </button>
               </div>
 
-              <form className="p-8 md:p-10 space-y-6 bg-[rgba(255,255,255,0.2)]">
+              <form id="booking-form-area" className="p-8 md:p-10 space-y-6 bg-[rgba(255,255,255,0.2)]">
                 <div className="grid md:grid-cols-2 gap-6">
                   <div>
                     <label className="block text-[10px] font-black uppercase tracking-widest text-[var(--nm-text-muted)] mb-2 pl-1 flex items-center gap-1.5"><Building2 className="h-3 w-3" /> Select Branch</label>
@@ -442,8 +618,8 @@ const UserDashboard = () => {
                       value={bookingForm.branch}
                       onChange={(e) => setBookingForm({ ...bookingForm, branch: e.target.value })}
                     >
-                      <option value="">Choose Branch...</option>
-                      {branches.map(b => <option key={b._id} value={b._id}>{b.name}</option>)}
+                      <option value="">{searchQuery ? (filteredBranches.length > 0 ? "Select from results..." : "No matches found") : "Choose Branch..."}</option>
+                      {filteredBranches.map(b => <option key={b._id} value={b._id}>{b.name}</option>)}
                     </select>
                   </div>
                   <div>
@@ -558,12 +734,48 @@ const UserDashboard = () => {
   const progressPercent = Math.max(10, Math.min(100, 100 - (patientsAhead / maxWait) * 100));
 
   return (
-    <section className="nm-fade-in max-w-6xl mx-auto h-[calc(100vh-10rem)] min-h-[600px]">
-      
-      <div className="grid lg:grid-cols-3 gap-6 h-full">
-        {/* LEFT COLUMN: TOKEN CARD */}
-        <div className="lg:col-span-2 flex flex-col nm-card relative overflow-hidden border-4 border-[var(--nm-accent)] shadow-[0_0_40px_rgba(var(--nm-accent-rgb),0.3)] rounded-[2.5rem] p-8 md:p-12 bg-gradient-to-br from-[var(--nm-bg)] to-[rgba(163,177,198,0.1)]">
-          <div className="absolute top-0 left-0 w-full h-4 bg-[var(--nm-accent)] opacity-80" />
+    <section className="nm-fade-in max-w-6xl mx-auto flex flex-col">
+      {/* Top Bar for Joined State */}
+      <div className="flex justify-end items-center mb-6 shrink-0 gap-4 w-full">
+        
+        {/* Global Search Bar */}
+        <div className="flex-1 relative z-40">
+          <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+            <Search className="h-5 w-5 text-[var(--nm-text-muted)]" />
+          </div>
+          <input 
+            type="text" 
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search nearby hospitals or clinics..." 
+            className="w-full nm-inset pl-12 pr-4 py-3.5 rounded-full text-sm font-semibold text-[var(--nm-text)] placeholder-[var(--nm-text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--nm-accent)]"
+          />
+          <button className="absolute inset-y-2 right-2 bg-[var(--nm-accent)] text-white px-4 rounded-full text-xs font-black uppercase tracking-widest hover:bg-[var(--nm-accent-dark)] transition-colors shadow-md">
+            Find
+          </button>
+          
+          {searchQuery && (
+            <div className="absolute top-full mt-2 w-full nm-card p-2 max-h-60 overflow-y-auto z-50 rounded-2xl shadow-2xl border border-[rgba(255,255,255,0.2)]">
+              {filteredBranches.length > 0 ? filteredBranches.map(b => (
+                <div key={b._id} onClick={() => handleSearchSelect(b._id)} className="p-3 hover:bg-[rgba(163,177,198,0.1)] rounded-xl cursor-pointer transition-colors border-b border-[rgba(163,177,198,0.1)] last:border-0">
+                  <p className="font-bold text-sm text-[var(--nm-text)]">{b.name}</p>
+                  {b.address && <p className="text-xs text-[var(--nm-text-muted)] truncate">{b.address}</p>}
+                </div>
+              )) : (
+                <p className="p-4 text-center text-sm font-semibold text-[var(--nm-text-muted)]">No hospitals found</p>
+              )}
+            </div>
+          )}
+        </div>
+
+
+      </div>
+
+      <div className="grid lg:grid-cols-3 gap-6">
+        {/* LEFT COLUMN: TOKEN CARD & ACTIONS */}
+        <div className="lg:col-span-2 flex flex-col gap-6">
+          <div id="digital-token-card" className="flex flex-col nm-card relative overflow-hidden border-4 border-[var(--nm-accent)] shadow-[0_0_40px_rgba(var(--nm-accent-rgb),0.3)] rounded-[2.5rem] p-8 md:p-12 bg-gradient-to-br from-[var(--nm-bg)] to-[rgba(163,177,198,0.1)]">
+            <div className="absolute top-0 left-0 w-full h-4 bg-[var(--nm-accent)] opacity-80" />
           
           <div className="text-center mb-8 pt-2 flex-grow flex flex-col justify-center">
             <p className="text-sm font-black uppercase tracking-[0.3em] text-[var(--nm-text-muted)] mb-2">🎫 YOUR TOKEN</p>
@@ -598,10 +810,21 @@ const UserDashboard = () => {
               />
             </div>
           </div>
+          </div>
+          
+          {/* Action Buttons */}
+          <div className="grid grid-cols-2 gap-4 print:hidden shrink-0 mt-2">
+            <button onClick={downloadTicket} className="nm-btn-primary py-4 rounded-2xl font-black uppercase tracking-widest text-xs flex items-center justify-center gap-2 hover:scale-[1.02] active:scale-[0.98] transition-transform">
+              <Download className="h-4 w-4" /> Download Ticket
+            </button>
+            <button onClick={shareTicket} className="nm-btn-secondary py-4 rounded-2xl font-black uppercase tracking-widest text-xs flex items-center justify-center gap-2 hover:scale-[1.02] active:scale-[0.98] transition-transform">
+              <Share2 className="h-4 w-4 text-[var(--nm-accent)]" /> Share Status
+            </button>
+          </div>
         </div>
 
         {/* RIGHT COLUMN: DETAILS & AI */}
-        <div className="flex flex-col gap-6 h-full">
+        <div className="flex flex-col gap-6">
           
           {/* APPOINTMENT DETAILS */}
           <div className="nm-card space-y-4 rounded-[2.5rem] p-6 flex-1 flex flex-col justify-center">
@@ -618,13 +841,19 @@ const UserDashboard = () => {
                 <span className="font-black text-[var(--nm-text)] truncate" title={myToken.service?.name}>{myToken.service?.name || "General"}</span>
               </div>
               <div className="flex flex-col nm-inset p-3 rounded-2xl">
-                <span className="text-[9px] font-black uppercase tracking-widest text-[var(--nm-text-muted)] mb-1">Date</span>
-                <span className="font-black text-[var(--nm-text)]">{new Date(myToken.createdAt || Date.now()).toLocaleDateString("en-IN", { month: 'short', day: 'numeric' })}</span>
+                <span className="text-[9px] font-black uppercase tracking-widest text-[var(--nm-text-muted)] mb-1">Date & Time</span>
+                <span className="font-black text-[var(--nm-text)] whitespace-nowrap overflow-hidden text-ellipsis">
+                  {new Date(myToken.createdAt || Date.now()).toLocaleDateString("en-IN", { month: 'short', day: 'numeric' })} at {new Date(myToken.createdAt || Date.now()).toLocaleTimeString("en-IN", { hour: '2-digit', minute: '2-digit' })}
+                </span>
               </div>
-              <div className="flex flex-col nm-inset p-3 rounded-2xl">
-                <span className="text-[9px] font-black uppercase tracking-widest text-[var(--nm-text-muted)] mb-1">Time</span>
-                <span className="font-black text-[var(--nm-text)]">{new Date(myToken.createdAt || Date.now()).toLocaleTimeString("en-IN", { hour: '2-digit', minute: '2-digit' })}</span>
-              </div>
+              <a 
+                href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent((myToken.branch?.name || '') + ' ' + (myToken.branch?.address || myToken.branch?.city || ''))}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full nm-btn-secondary p-3 rounded-2xl flex items-center justify-center gap-2 text-[10px] sm:text-xs font-black uppercase tracking-widest text-[var(--nm-accent)] hover:text-[var(--nm-text)] transition-colors h-full"
+              >
+                <MapPin className="h-4 w-4 shrink-0" /> <span className="truncate">Directions</span>
+              </a>
             </div>
           </div>
 
@@ -663,7 +892,7 @@ const UserDashboard = () => {
 
 const Dashboard = () => {
   const { role } = useAuth();
-  if (role === 'admin') return <AdminDashboard />;
+  if (role === 'admin' || role === 'staff') return <AdminDashboard />;
   return <UserDashboard />;
 };
 

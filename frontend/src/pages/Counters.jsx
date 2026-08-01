@@ -22,7 +22,14 @@ import StatCard from "../components/StatCard";
 import EmptyState from "../components/EmptyState";
 
 const cardClass = "nm-card";
-const COUNTER_STATUS = ["open", "closed", "busy"];
+const COUNTER_STATUS = ["open", "closed", "busy", "break"];
+
+const getVirtualStatus = (c) => {
+  if (c.isOnBreak) return "break";
+  if (c.isOpen === false) return "closed";
+  if (c.isOccupied) return "busy";
+  return "open";
+};
 
 const Counters = () => {
   const { role } = useAuth();
@@ -104,8 +111,7 @@ const Counters = () => {
     branch.setValue(c.branch?._id || "");
     service.setValue(c.service?._id || "");
     assignedTo.setValue(c.staff?._id || "");
-    const st = c.isOpen === false ? "closed" : c.status === "busy" ? "busy" : "open";
-    isOpen.setValue(st);
+    isOpen.setValue(getVirtualStatus(c));
   };
 
   const fetchAll = async (silent = false) => {
@@ -222,6 +228,24 @@ const Counters = () => {
     }
   };
 
+  const handleMarkDone = async (counter) => {
+    if (!counter.currentToken) {
+      toast.error("No active patient to mark as done.");
+      return;
+    }
+    try {
+      setBusyId(counter._id);
+      const tokenId = counter.currentToken?._id || counter.currentToken;
+      await api.patch(`/tokens/${tokenId}/status`, { status: "served" });
+      toast.success("Patient marked as served ✓");
+      fetchAll(true);
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to mark patient as done.");
+    } finally {
+      setBusyId("");
+    }
+  };
+
   const handleDelete = async () => {
     if (!deletingCounter?._id) return;
     try {
@@ -238,9 +262,10 @@ const Counters = () => {
   const stats = useMemo(
     () => ({
       total: counters.length,
-      open: counters.filter((c) => c.isOpen === true).length,
-      closed: counters.filter((c) => c.isOpen === false).length,
-      busy: counters.filter((c) => c.status === "busy").length,
+      open: counters.filter((c) => getVirtualStatus(c) === "open").length,
+      closed: counters.filter((c) => getVirtualStatus(c) === "closed").length,
+      busy: counters.filter((c) => getVirtualStatus(c) === "busy").length,
+      break: counters.filter((c) => getVirtualStatus(c) === "break").length,
     }),
     [counters]
   );
@@ -248,10 +273,12 @@ const Counters = () => {
   const statusBadge = (val) => {
     if (val === "open") return "nm-badge nm-badge-success font-semibold text-xs";
     if (val === "busy") return "nm-badge nm-badge-accent font-semibold text-xs";
+    if (val === "break") return "nm-badge bg-[var(--nm-warning)] text-white font-semibold text-xs";
     return "nm-badge nm-badge-muted font-semibold text-xs";
   };
 
   const canManage = role === "admin";
+  const canOperate = role === "admin" || role === "staff";
   const em = (v) => (v === undefined || v === null || v === "" ? "—" : v);
 
   return (
@@ -304,6 +331,7 @@ const Counters = () => {
             icon={CheckCircle2}
           />
           <StatCard title="Busy" value={stats.busy} subtitle="Currently serving." icon={Users} />
+          <StatCard title="On Break" value={stats.break} subtitle="Temporarily paused." icon={Users} />
           <StatCard title="Closed" value={stats.closed} subtitle="Not accepting." icon={XCircle} />
         </div>
       </div>
@@ -398,16 +426,14 @@ const Counters = () => {
                       <td className="px-5 py-4">
                         <div className="flex flex-col gap-1.5 items-start">
                           <span
-                            className={statusBadge(
-                              c.isOpen === false ? "closed" : c.status || "open"
-                            )}
+                            className={statusBadge(getVirtualStatus(c))}
                           >
-                            {c.isOpen === false ? "closed" : c.status || "open"}
+                            {getVirtualStatus(c)}
                           </span>
 
-                          {canManage && (
+                          {canOperate && (
                             <select
-                              value={c.isOpen === false ? "closed" : "open"}
+                              value={getVirtualStatus(c)}
                               onChange={handleStatusChange ? (e) => handleStatusChange(c, e.target.value) : undefined}
                               disabled={busyId === c._id}
                               className="nm-select !h-8 !px-2 !py-0 text-xs mt-1 block"
@@ -424,7 +450,16 @@ const Counters = () => {
 
                       <td className="px-5 py-4">
                         <div className="flex justify-end gap-2">
-                          {canManage && c.isOpen && (
+                          {role === "staff" && c.isOpen !== false && c.currentToken && (
+                            <button
+                              onClick={() => handleMarkDone(c)}
+                              disabled={busyId === c._id}
+                              className="nm-btn-success !h-9 !px-3 !py-0 !rounded-full text-xs flex items-center gap-1.5"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" /> Mark Done
+                            </button>
+                          )}
+                          {role === "staff" && c.isOpen !== false && (
                             <button
                               onClick={() => handleCallNext(c)}
                               disabled={busyId === c._id}
@@ -483,8 +518,8 @@ const Counters = () => {
                     <p className="text-xs text-[var(--nm-text-muted)]">{em(c.branch?.name)}</p>
                   </div>
 
-                  <span className={statusBadge(c.isOpen === false ? "closed" : c.status || "open")}>
-                    {c.isOpen === false ? "closed" : c.status || "open"}
+                  <span className={statusBadge(getVirtualStatus(c))}>
+                    {getVirtualStatus(c)}
                   </span>
                 </div>
 
@@ -493,6 +528,26 @@ const Counters = () => {
                   <p><span className="font-bold text-[var(--nm-text)]">Staff:</span> {c.staff?.name || "Unassigned"}</p>
                   <p><span className="font-bold text-[var(--nm-text)]">Current Token:</span> {c.currentToken ? <span className="text-[var(--nm-accent)] font-black">{c.currentToken.tokenNo}</span> : "—"}</p>
                 </div>
+
+                {role === "staff" && c.isOpen !== false && c.currentToken && (
+                  <button
+                    onClick={() => handleMarkDone(c)}
+                    disabled={busyId === c._id}
+                    className="nm-btn-success !h-10 text-xs w-full flex items-center justify-center gap-2"
+                  >
+                    <CheckCircle2 className="h-4 w-4" /> Mark Done — Token {c.currentToken?.tokenNo}
+                  </button>
+                )}
+
+                {role === "staff" && c.isOpen !== false && (
+                  <button
+                    onClick={() => handleCallNext(c)}
+                    disabled={busyId === c._id}
+                    className="nm-btn-primary !h-10 text-xs w-full flex items-center justify-center gap-2"
+                  >
+                    <Plus className="h-4 w-4" /> Call Next
+                  </button>
+                )}
 
                 {canManage && (
                   <div className="grid grid-cols-2 gap-3 pt-2">

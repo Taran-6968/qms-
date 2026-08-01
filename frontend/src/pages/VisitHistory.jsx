@@ -47,6 +47,11 @@ const VisitHistory = () => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState("");
+  const [selectedVisitForFeedback, setSelectedVisitForFeedback] = useState(null);
+  const [feedbackRating, setFeedbackRating] = useState(0);
+
+  const [feedbackComment, setFeedbackComment] = useState("");
+  const [submittingFeedback, setSubmittingFeedback] = useState(false);
 
   const filterConfig = useMemo(
     () => [
@@ -131,18 +136,29 @@ const VisitHistory = () => {
     fetchAll();
   }, []);
 
-  const handleFeedback = async (id) => {
+  const submitFeedback = async () => {
+    if (!selectedVisitForFeedback) return;
+    if (feedbackRating === 0) {
+      toast.error("Please select a star rating.");
+      return;
+    }
     try {
-      setBusyId(id);
-      await api.patch(`/visit-history/${id}/feedback`, { feedbackGiven: true });
-      toast.success("Feedback recorded.");
+      setSubmittingFeedback(true);
+      await api.patch(`/visit-history/${selectedVisitForFeedback._id}/feedback`, { 
+        rating: feedbackRating,
+        comment: feedbackComment
+      });
+      toast.success("Thank you for your feedback");
       setVisits((prev) =>
-        prev.map((v) => (v._id === id ? { ...v, feedbackGiven: true } : v))
+        prev.map((v) => (v._id === selectedVisitForFeedback._id ? { ...v, feedbackGiven: true, rating: feedbackRating, comment: feedbackComment } : v))
       );
+      setSelectedVisitForFeedback(null);
+      setFeedbackRating(0);
+      setFeedbackComment("");
     } catch (err) {
       toast.error(err?.response?.data?.message || "Failed to update feedback.");
     } finally {
-      setBusyId("");
+      setSubmittingFeedback(false);
     }
   };
 
@@ -165,10 +181,10 @@ const VisitHistory = () => {
               Queue Management
             </p>
             <h1 className="mt-2 text-[32px] font-medium leading-none text-[var(--nm-text)]">
-              {role === "admin" ? "Visit History" : "My Visit History"}
+              {role === "admin" || role === "staff" ? "Visit History" : "My Visit History"}
             </h1>
             <p className="mt-3 max-w-2xl text-sm text-[var(--nm-text-muted)]">
-              {role === "admin"
+              {role === "admin" || role === "staff"
                 ? "View completed service visits, customer feedback status, and service delivery records."
                 : "Review your past visits and service interactions."}
             </p>
@@ -233,7 +249,7 @@ const VisitHistory = () => {
                     "Token #",
                     "Visited At",
                     "Feedback",
-                    "Action",
+                    ...(role !== "admin" ? ["Action"] : []),
                   ].map((h) => (
                     <th
                       key={h}
@@ -248,7 +264,7 @@ const VisitHistory = () => {
                 {loading ? (
                   <tr>
                     <td
-                      colSpan={6}
+                      colSpan={role === "admin" ? 5 : 6}
                       className="px-5 py-12 text-center text-sm text-[var(--nm-text-muted)]"
                     >
                       Loading visit history...
@@ -257,7 +273,7 @@ const VisitHistory = () => {
                 ) : filteredData.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={6}
+                      colSpan={role === "admin" ? 5 : 6}
                       className="px-5 py-12 text-center text-sm text-[var(--nm-text-muted)]"
                     >
                       No visit records found.
@@ -309,20 +325,25 @@ const VisitHistory = () => {
                           </span>
                         )}
                       </td>
-                      <td className="px-5 py-4">
-                        <div className="flex justify-end">
-                          {!v.feedbackGiven && (
-                            <button
-                              onClick={() => handleFeedback(v._id)}
-                              disabled={busyId === v._id}
-                              className="nm-btn-secondary h-9 px-3 text-xs"
-                            >
-                              <Star className="h-3.5 w-3.5" />
-                              {busyId === v._id ? "Saving..." : "Mark Feedback"}
-                            </button>
-                          )}
-                        </div>
-                      </td>
+                      {role !== "admin" && (
+                        <td className="px-5 py-4">
+                          <div className="flex justify-end">
+                            {!v.feedbackGiven && (
+                              <button
+                                onClick={() => {
+                                  setSelectedVisitForFeedback(v);
+                                  setFeedbackRating(0);
+                                  setFeedbackComment("");
+                                }}
+                                className="nm-btn-secondary h-9 px-3 text-xs"
+                              >
+                                <Star className="h-3.5 w-3.5" />
+                                Mark Feedback
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   ))
                 )}
@@ -366,14 +387,21 @@ const VisitHistory = () => {
                     <span className="nm-badge nm-badge-success">
                       <ThumbsUp className="h-3 w-3" /> Given
                     </span>
-                  ) : (
+                  ) : role !== "admin" ? (
                     <button
-                      onClick={() => handleFeedback(v._id)}
-                      disabled={busyId === v._id}
+                      onClick={() => {
+                        setSelectedVisitForFeedback(v);
+                        setFeedbackRating(0);
+                        setFeedbackComment("");
+                      }}
                       className="nm-btn-secondary h-9 text-xs"
                     >
                       <Star className="h-3.5 w-3.5" /> Mark Feedback
                     </button>
+                  ) : (
+                    <span className="nm-badge nm-badge-muted">
+                      Pending
+                    </span>
                   )}
                 </div>
               </div>
@@ -381,6 +409,66 @@ const VisitHistory = () => {
           )}
         </div>
       </div>
+
+      {/* Feedback Modal */}
+      {selectedVisitForFeedback && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
+          <div className="nm-card w-full max-w-md p-8 rounded-[2.5rem] space-y-6">
+            <div className="text-center">
+              <h2 className="text-2xl font-black text-[var(--nm-text)]">Rate Your Visit</h2>
+              <p className="text-sm font-semibold text-[var(--nm-text-muted)] mt-2">
+                {selectedVisitForFeedback.service?.name} at {selectedVisitForFeedback.branch?.name}
+              </p>
+            </div>
+            
+            <div className="flex justify-center gap-2 my-6">
+              {[1, 2, 3, 4, 5].map((star) => (
+                <button
+                  key={star}
+                  onClick={() => setFeedbackRating(star)}
+                  className={`w-12 h-12 rounded-full flex items-center justify-center transition-all ${
+                    feedbackRating >= star && feedbackRating > 0
+                      ? 'nm-inset text-[var(--nm-accent)] scale-110' 
+                      : 'nm-convex text-[var(--nm-text-muted)] hover:text-[var(--nm-accent)]'
+                  }`}
+                >
+                  <Star className={`w-6 h-6 ${feedbackRating >= star && feedbackRating > 0 ? 'fill-current' : ''}`} />
+                </button>
+              ))}
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-[10px] font-black uppercase tracking-widest text-[var(--nm-text-muted)] pl-1">
+                Any comments? (Optional)
+              </label>
+              <textarea
+                value={feedbackComment}
+                onChange={(e) => setFeedbackComment(e.target.value)}
+                placeholder="Tell us about your experience..."
+                rows="3"
+                className="w-full nm-inset p-4 rounded-2xl text-sm font-bold text-[var(--nm-text)] focus:outline-none focus:ring-2 focus:ring-[var(--nm-accent)] resize-none"
+              ></textarea>
+            </div>
+
+            <div className="flex gap-4 pt-4 border-t border-[rgba(163,177,198,0.2)]">
+              <button 
+                onClick={() => setSelectedVisitForFeedback(null)}
+                className="flex-1 py-3 nm-btn-secondary text-[10px] font-black uppercase tracking-widest text-[var(--nm-text-muted)] hover:text-[var(--nm-text)] rounded-xl"
+                disabled={submittingFeedback}
+              >
+                Cancel
+              </button>
+              <button 
+                onClick={submitFeedback}
+                disabled={submittingFeedback}
+                className="flex-1 py-3 nm-btn-primary text-[10px] font-black uppercase tracking-widest rounded-xl"
+              >
+                {submittingFeedback ? 'Submitting...' : 'Submit'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 };

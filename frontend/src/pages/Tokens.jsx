@@ -242,6 +242,7 @@ const Tokens = () => {
   };
 
   const canManage = role === "admin";
+  const canOperate = role === "admin" || role === "staff";
   const em = (v) => (v === undefined || v === null || v === "" ? "—" : v);
 
   return (
@@ -253,7 +254,7 @@ const Tokens = () => {
               Queue Management
             </p>
             <h1 className="mt-2 text-[32px] font-medium leading-none text-[var(--nm-text)]">
-              {role === "admin" ? "Tokens" : "My Tokens"}
+              {role === "user" ? "My Tokens" : "Tokens"}
             </h1>
             <p className="mt-3 max-w-2xl text-sm text-[var(--nm-text-muted)]">
               {role === "admin"
@@ -425,30 +426,11 @@ const Tokens = () => {
                               {t.status}
                             </span>
                           </div>
-                          {canManage &&
-                            !["done", "served", "cancelled"].includes(
-                              t.status,
-                            ) && (
-                              <select
-                                value={t.status}
-                                onChange={(e) =>
-                                  handleStatusUpdate(t, e.target.value)
-                                }
-                                disabled={busyId === t._id}
-                                className="block h-9 nm-select px-3 text-xs w-28"
-                              >
-                                {TOKEN_STATUSES.map((s) => (
-                                  <option key={s} value={s}>
-                                    {s}
-                                  </option>
-                                ))}
-                              </select>
-                            )}
                         </div>
                       </td>
                       <td className="px-5 py-4">
                         <div className="flex justify-end gap-2">
-                          {canManage &&
+                          {canOperate &&
                             !["done", "served", "cancelled"].includes(
                               t.status,
                             ) && (
@@ -512,7 +494,7 @@ const Tokens = () => {
                 </div>
                 {!["done", "served", "cancelled"].includes(t.status) && (
                   <div className="grid grid-cols-2 gap-2 pt-1">
-                    {canManage ? (
+                    {canOperate ? (
                       <button
                         onClick={() => {
                           setTransferToken(t);

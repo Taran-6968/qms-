@@ -1,0 +1,15 @@
+# Render.com deployment config
+# Backend Node.js service
+
+services:
+  - type: web
+    name: qms-backend
+    runtime: node
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 8000

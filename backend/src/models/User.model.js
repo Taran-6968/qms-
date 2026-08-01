@@ -42,6 +42,10 @@ const userSchema = new Schema(
       trim: true,
       default: undefined,
     },
+    avatar: {
+      type: String,
+      default: "",
+    },
     preferredLocation: {
       type: Schema.Types.ObjectId,
       ref: "Branch",

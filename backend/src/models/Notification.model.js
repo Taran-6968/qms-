@@ -33,6 +33,7 @@ const notificationSchema = new Schema(
         "appointment_token_issued",
         "appointment_missed",
         "appointment_reminder",
+        "system_alert",
       ],
       required: true,
       index: true,

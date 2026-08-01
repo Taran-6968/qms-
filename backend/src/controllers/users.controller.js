@@ -1,5 +1,22 @@
 import bcrypt from "bcryptjs";
 import User from "../models/User.model.js";
+import Notification from "../models/Notification.model.js";
+
+const notifyAdmins = async (payload, triggeredBy) => {
+  try {
+    const admins = await User.find({ role: "admin" }).select("_id");
+    const notifications = admins.map(admin => ({
+      user: admin._id,
+      sentVia: "push",
+      ...payload
+    }));
+    if (notifications.length > 0) {
+      await Notification.insertMany(notifications);
+    }
+  } catch (error) {
+    console.error("Failed to notify admins:", error);
+  }
+};
 
 const sanitize = (user) => ({
   id: user._id,
@@ -86,6 +103,11 @@ export const createUser = async (req, res) => {
     return res.status(403).json({ success: false, message: "Admin access only." });
   }
 
+  const existing = await User.findOne({ email: String(email).trim().toLowerCase() });
+  if (existing) {
+    return res.status(409).json({ success: false, message: "A user with this email already exists." });
+  }
+
   const hashed = await bcrypt.hash(password, 12);
   const user = await User.create({
     name: String(name).trim(),
@@ -97,6 +119,14 @@ export const createUser = async (req, res) => {
     isActive: typeof isActive === "boolean" ? isActive : true,
     isEmailVerified: typeof isEmailVerified === "boolean" ? isEmailVerified : false,
   });
+
+  if (user.role === "staff" || user.role === "admin") {
+    await notifyAdmins({
+      title: "New Team Member",
+      body: `${user.name} was added as a ${user.role}.`,
+      type: "system_alert"
+    });
+  }
 
   return res.status(201).json({ success: true, message: "User created successfully.", user: sanitize(user) });
 };
@@ -111,8 +141,18 @@ export const updateUser = async (req, res) => {
 
   const { name, email, role, phone, preferredLocation, isActive, isEmailVerified } = req.body;
 
+  if (email !== undefined) {
+    const checkEmail = String(email).trim().toLowerCase();
+    if (checkEmail !== user.email) {
+      const existing = await User.findOne({ email: checkEmail });
+      if (existing) {
+        return res.status(409).json({ success: false, message: "A user with this email already exists." });
+      }
+      user.email = checkEmail;
+    }
+  }
+
   if (name !== undefined) user.name = String(name).trim();
-  if (email !== undefined) user.email = String(email).trim().toLowerCase();
   if (role !== undefined) user.role = role;
   if (phone !== undefined) user.phone = phone?.trim() || undefined;
   if (preferredLocation !== undefined) user.preferredLocation = preferredLocation || undefined;
@@ -139,5 +179,14 @@ export const updateUserStatus = async (req, res) => {
 export const deleteUser = async (req, res) => {
   const user = await User.findByIdAndDelete(req.params.id);
   if (!user) return res.status(404).json({ success: false, message: "User not found." });
+
+  if (user.role === "staff" || user.role === "admin") {
+    await notifyAdmins({
+      title: "Team Member Removed",
+      body: `${user.name} (${user.role}) was removed from the system.`,
+      type: "system_alert"
+    });
+  }
+
   return res.status(200).json({ success: true, message: "User deleted successfully." });
 };

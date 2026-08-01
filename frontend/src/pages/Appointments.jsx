@@ -167,7 +167,7 @@ const AdminAppointments = () => {
       else setLoading(true);
 
       const requests = [
-        api.get("/appointments"),
+        api.get("/appointments?isWalkIn=false"),
         api.get("/branches"),
         api.get("/services"),
       ];
@@ -341,8 +341,8 @@ const AdminAppointments = () => {
             <p className="text-xs font-medium uppercase tracking-[0.16em] text-[var(--nm-text-muted)]">
               Queue Management
             </p>
-            <h1 className="mt-2 text-[32px] font-medium leading-none text-[var(--nm-text)]">
-              {role === "admin" ? "Appointments" : "My Appointments"}
+            <h1 className="mt-2 text-[32px] font-bold leading-none text-[var(--nm-text)]">
+              {role === "user" ? "My Appointments" : "Appointments"}
             </h1>
             <p className="mt-3 max-w-2xl text-sm text-[var(--nm-text-muted)]">
               {role === "admin"
@@ -477,7 +477,7 @@ const AdminAppointments = () => {
                       </td>
                       <td className="px-5 py-4">
                         <p className="text-sm text-[var(--nm-text)]">
-                          {fmt(a.requestedAt)}
+                          {fmt(a.preferredSlotStartTime)}
                         </p>
                       </td>
                       <td className="px-5 py-4">
@@ -586,7 +586,7 @@ const AdminAppointments = () => {
                 )}
 
                 <p className="mt-1 text-xs text-[var(--nm-text-muted)]">
-                  {fmt(a.requestedAt)}
+                  {fmt(a.preferredSlotStartTime)}
                 </p>
                 {a.notes && (
                   <p className="mt-1 text-sm text-[var(--nm-text-muted)]">{a.notes}</p>

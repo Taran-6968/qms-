@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Building2, Eye, EyeOff, Info, Lock, Mail, User } from "lucide-react";
+import { Building2, Eye, EyeOff, Info, Lock, Mail, User, Shield, Clock, CalendarCheck, History } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import toast, { Toaster } from "react-hot-toast";
 import api from "../../services/api";
@@ -14,6 +14,7 @@ const Register = () => {
   const email = useInput("");
   const password = useInput("");
   const confirmPassword = useInput("");
+  const [role, setRole] = useState("user");
 
   const [errors, setErrors] = useState({});
   const [showPassword, setShowPassword] = useState(false);
@@ -68,6 +69,7 @@ const Register = () => {
         name: name.value.trim(),
         email: email.value.trim(),
         password: password.value,
+        role,
       });
 
       if (response?.data?.success) {
@@ -90,18 +92,18 @@ const Register = () => {
         <div className="mx-auto grid min-h-screen max-w-[1440px] lg:grid-cols-[1.1fr_600px]">
           {/* Left Panel */}
           <div className="hidden border-r border-[rgba(163,177,198,0.3)] bg-[var(--nm-surface)] lg:flex lg:flex-col lg:justify-between lg:p-12">
-            <div>
-              <div className="flex items-center gap-3">
-                <div className="nm-circle h-14 w-14 text-[var(--nm-accent-dark)]">
-                  <Building2 className="h-6 w-6" />
-                </div>
-                <div>
-                  <p className="text-base font-bold text-[var(--nm-text)]">QueueFlow</p>
-                  <p className="text-sm text-[var(--nm-text-muted)]">Create your account</p>
-                </div>
+            <div className="flex items-center gap-3">
+              <div className="nm-circle h-14 w-14 text-[var(--nm-accent-dark)]">
+                <Building2 className="h-6 w-6" />
               </div>
+              <div>
+                <p className="text-base font-bold text-[var(--nm-text)]">QueueFlow</p>
+                <p className="text-sm text-[var(--nm-text-muted)]">Create your account</p>
+              </div>
+            </div>
 
-              <div className="mt-16 max-w-xl">
+            <div className="flex-1 flex flex-col justify-center max-w-xl">
+              <div>
                 <span className="nm-badge nm-badge-accent uppercase tracking-widest text-[10px]">
                   Register
                 </span>
@@ -111,6 +113,38 @@ const Register = () => {
                 <p className="mt-6 max-w-md text-base text-[var(--nm-text-muted)] font-medium">
                   Create your account to book appointments, get queue tokens, and track your visit history.
                 </p>
+
+                <div className="mt-12 space-y-6">
+                  <div className="flex items-start gap-4">
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--nm-accent)]/10 text-[var(--nm-accent-dark)] shadow-[inset_2px_2px_4px_rgba(255,255,255,0.7),inset_-2px_-2px_4px_rgba(0,0,0,0.05)]">
+                      <Clock className="h-5 w-5" />
+                    </div>
+                    <div className="pt-1">
+                      <h3 className="text-[15px] font-bold text-[var(--nm-text)]">Live Tracking</h3>
+                      <p className="text-sm text-[var(--nm-text-muted)] mt-0.5 leading-relaxed">Monitor your queue token status in real-time from anywhere.</p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-start gap-4">
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--nm-accent)]/10 text-[var(--nm-accent-dark)] shadow-[inset_2px_2px_4px_rgba(255,255,255,0.7),inset_-2px_-2px_4px_rgba(0,0,0,0.05)]">
+                      <CalendarCheck className="h-5 w-5" />
+                    </div>
+                    <div className="pt-1">
+                      <h3 className="text-[15px] font-bold text-[var(--nm-text)]">Easy Booking</h3>
+                      <p className="text-sm text-[var(--nm-text-muted)] mt-0.5 leading-relaxed">Schedule appointments ahead of time with just a few clicks.</p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-start gap-4">
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--nm-accent)]/10 text-[var(--nm-accent-dark)] shadow-[inset_2px_2px_4px_rgba(255,255,255,0.7),inset_-2px_-2px_4px_rgba(0,0,0,0.05)]">
+                      <History className="h-5 w-5" />
+                    </div>
+                    <div className="pt-1">
+                      <h3 className="text-[15px] font-bold text-[var(--nm-text)]">Visit History</h3>
+                      <p className="text-sm text-[var(--nm-text-muted)] mt-0.5 leading-relaxed">Keep a complete and organized record of your past visits.</p>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -149,6 +183,24 @@ const Register = () => {
               </div>
 
               <form onSubmit={handleRegister} className="mt-8 space-y-5">
+                <div className="space-y-2">
+                  <label className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--nm-text-muted)] pl-2">
+                    Account Role
+                  </label>
+                  <div className="relative">
+                    <Shield className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--nm-text-muted)]" />
+                    <select
+                      value={role}
+                      onChange={(e) => setRole(e.target.value)}
+                      className="nm-input !pl-11 font-medium cursor-pointer"
+                    >
+                      <option value="user">User</option>
+                      <option value="staff">Staff Member</option>
+                      <option value="admin">Administrator</option>
+                    </select>
+                  </div>
+                </div>
+
                 <div className="space-y-2">
                   <label className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--nm-text-muted)] pl-2">
                     Name
@@ -292,7 +344,6 @@ const Register = () => {
         </div>
       </section>
 
-      <Toaster toastOptions={{ style: { whiteSpace: "nowrap" } }} />
     </>
   );
 };

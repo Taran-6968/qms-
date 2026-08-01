@@ -4,6 +4,7 @@ const canAccess = (notification, user) => {
   if (!notification || !user) return false;
   return (
     user.role === "admin" ||
+    user.role === "staff" ||
     String(notification.user?._id || notification.user) === String(user._id)
   );
 };
@@ -19,14 +20,14 @@ const serializeNotification = (notification) => {
 };
 
 export const listNotifications = async (req, res) => {
-  const { user, type, sentVia, isRead, page = 1, limit = 50 } = req.query;
+  const { user, type, sentVia, isRead, page = 1, limit = 50, all } = req.query;
 
   const query = {};
 
-  if (req.user.role === "user") {
+  if (all === "true" && req.user.role !== "user") {
+    if (user) query.user = user;
+  } else {
     query.user = req.user.id;
-  } else if (user) {
-    query.user = user;
   }
 
   if (type) query.type = type;
@@ -193,5 +194,25 @@ export const deleteNotification = async (req, res) => {
   return res.status(200).json({
     success: true,
     message: "Notification deleted successfully.",
+  });
+};
+
+export const bulkDeleteNotifications = async (req, res) => {
+  const { ids } = req.body;
+  if (!Array.isArray(ids) || ids.length === 0) {
+    return res.status(400).json({ success: false, message: "No notification IDs provided." });
+  }
+
+  const query = { _id: { $in: ids } };
+  if (req.user.role !== "admin" && req.user.role !== "staff") {
+    query.user = req.user.id;
+  }
+
+  const result = await Notification.deleteMany(query);
+
+  return res.status(200).json({
+    success: true,
+    message: "Notifications deleted successfully.",
+    deletedCount: result.deletedCount || 0,
   });
 };

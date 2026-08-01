@@ -57,6 +57,10 @@ const counterSchema = new Schema(
       default: undefined,
       index: true,
     },
+    isOnBreak: {
+      type: Boolean,
+      default: false,
+    },
   },
   {
     timestamps: true,

@@ -80,6 +80,11 @@ const queueTokenSchema = new Schema(
       default: "normal",
       index: true,
     },
+    priorityWeight: {
+      type: Number,
+      default: 4,
+      index: true,
+    },
     isTransferred: {
       type: Boolean,
       default: false,
@@ -110,10 +115,17 @@ queueTokenSchema.index({
   branch: 1,
   service: 1,
   status: 1,
+  priorityWeight: 1,
   queuePosition: 1,
 });
 queueTokenSchema.index({ user: 1, status: 1 });
 queueTokenSchema.index({ counter: 1, status: 1, servedAt: 1 });
+
+const PRIORITY_WEIGHT = { emergency: 1, vip: 2, senior: 3, normal: 4 };
+
+queueTokenSchema.pre("save", async function () {
+  this.priorityWeight = PRIORITY_WEIGHT[this.priority] ?? 4;
+});
 
 const QueueToken = model("QueueToken", queueTokenSchema);
 

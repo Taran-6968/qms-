@@ -6,6 +6,7 @@ import User from "../models/User.model.js";
 import { generateTokenForAppointment } from "../services/appointmentAutomation.service.js";
 import QueueToken from "../models/QueueToken.model.js";
 import VisitHistory from "../models/VisitHistory.model.js";
+import Counter from "../models/Counter.model.js";
 
 // ─── FIX: Notification type constants aligned with what the frontend
 // Notifications.jsx getNotificationIcon / getNotificationTitle functions
@@ -43,7 +44,7 @@ const notify = (payload) =>
     ...payload,
   });
 
-const canManageAppointments = (role) => role === "admin";
+const canManageAppointments = (role) => ["admin", "staff"].includes(role);
 const canAssignAppointmentUser = (role) => role === "admin";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -71,6 +72,31 @@ export const listAppointments = async (req, res) => {
   if (service) query.service = service;
   if (status) query.status = status;
   if (isWalkIn !== undefined) query.isWalkIn = isWalkIn === "true";
+
+  if (req.user.role === "staff") {
+    const counters = await Counter.find({ staff: req.user.id });
+    if (counters.length > 0) {
+      const serviceIds = counters.map((c) => c.service).filter(Boolean);
+      if (serviceIds.length > 0) {
+        if (query.service) {
+          if (!serviceIds.map(String).includes(String(query.service))) query._id = null;
+        } else {
+          query.service = { $in: serviceIds };
+        }
+      } else {
+        const branchIds = counters.map((c) => c.branch).filter(Boolean);
+        if (branchIds.length > 0) {
+          if (query.branch) {
+            if (!branchIds.map(String).includes(String(query.branch))) query._id = null;
+          } else {
+            query.branch = { $in: branchIds };
+          }
+        }
+      }
+    } else {
+      query._id = null;
+    }
+  }
 
   if (startDate || endDate) {
     query.requestedAt = {};

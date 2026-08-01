@@ -1,46 +1,51 @@
 import QueueToken from "../models/QueueToken.model.js";
 import Service from "../models/Service.model.js";
+import Counter from "../models/Counter.model.js";
 
 /**
- * Calculate dynamic wait time for a given service.
- * It looks at the average time taken per patient over the last N served tokens.
+ * Helper to compute average service duration from recent served tokens
  */
-export const calculateDynamicWaitTime = async (serviceId, queuePosition) => {
-  try {
-    const service = await Service.findById(serviceId);
-    let avgTimeMins = service?.estimatedDuration || 15; // default fallback
+const getAverageServiceDurationMins = async (serviceId) => {
+  const service = await Service.findById(serviceId);
+  const defaultDuration = service?.estimatedDurationMins || service?.estimatedDuration || 15;
+  let avgTimeMins = defaultDuration;
 
-    // Get the last 20 served tokens for this service
-    const recentTokens = await QueueToken.find({
-      service: serviceId,
-      status: "served",
-      servedAt: { $exists: true },
-      calledAt: { $exists: true },
-    })
-      .sort({ servedAt: -1 })
-      .limit(20);
+  const recentTokens = await QueueToken.find({
+    service: serviceId,
+    status: "served",
+    servedAt: { $exists: true },
+    calledAt: { $exists: true },
+  })
+    .sort({ servedAt: -1 })
+    .limit(20);
 
-    if (recentTokens.length > 0) {
-      let totalTime = 0;
-      let validCount = 0;
+  if (recentTokens.length > 0) {
+    let totalTime = 0;
+    let validCount = 0;
 
-      for (const token of recentTokens) {
-        const timeDiffMs = token.servedAt.getTime() - token.calledAt.getTime();
-        const timeDiffMins = timeDiffMs / (1000 * 60);
+    for (const token of recentTokens) {
+      const timeDiffMs = token.servedAt.getTime() - token.calledAt.getTime();
+      const timeDiffMins = timeDiffMs / (1000 * 60);
 
-        // Ignore unreasonable anomalies (e.g., forgot to mark as served for 5 hours)
-        if (timeDiffMins > 0 && timeDiffMins < 120) {
-          totalTime += timeDiffMins;
-          validCount++;
-        }
-      }
-
-      if (validCount > 0) {
-        avgTimeMins = Math.max(1, Math.round(totalTime / validCount));
+      if (timeDiffMins > 0 && timeDiffMins < 120) {
+        totalTime += timeDiffMins;
+        validCount++;
       }
     }
 
-    // Determine how many people are currently waiting ahead of this position
+    if (validCount > 0) {
+      avgTimeMins = Math.max(1, Math.round(totalTime / validCount));
+    }
+  }
+
+  return { avgTimeMins, defaultDuration };
+};
+
+/**
+ * Calculate dynamic wait time for a given service and queue position.
+ */
+export const calculateDynamicWaitTime = async (serviceId, queuePosition) => {
+  try {
     const patientsAhead = await QueueToken.countDocuments({
       service: serviceId,
       status: { $in: ["waiting", "called"] },
@@ -48,10 +53,11 @@ export const calculateDynamicWaitTime = async (serviceId, queuePosition) => {
       queuePosition: { $lt: queuePosition },
     });
 
-    return avgTimeMins * patientsAhead;
+    const metrics = await getLiveAIWaitMetrics(serviceId, patientsAhead);
+    return metrics.estimatedWait;
   } catch (error) {
     console.error("Error calculating AI wait time:", error);
-    return 0; // Return 0 or fallback if error
+    return 0;
   }
 };
 
@@ -60,39 +66,15 @@ export const calculateDynamicWaitTime = async (serviceId, queuePosition) => {
  */
 export const getLiveAIWaitMetrics = async (serviceId, patientsAhead) => {
   try {
-    const service = await Service.findById(serviceId);
-    const defaultDuration = service?.estimatedDurationMins || 15;
-    let avgTimeMins = defaultDuration;
+    const { avgTimeMins, defaultDuration } = await getAverageServiceDurationMins(serviceId);
 
-    const recentTokens = await QueueToken.find({
-      service: serviceId,
-      status: "served",
-      servedAt: { $exists: true },
-      calledAt: { $exists: true },
-    })
-      .sort({ servedAt: -1 })
-      .limit(20);
+    let estimatedWait = avgTimeMins * patientsAhead;
 
-    if (recentTokens.length > 0) {
-      let totalTime = 0;
-      let validCount = 0;
-
-      for (const token of recentTokens) {
-        const timeDiffMs = token.servedAt.getTime() - token.calledAt.getTime();
-        const timeDiffMins = timeDiffMs / (1000 * 60);
-
-        if (timeDiffMins > 0 && timeDiffMins < 120) {
-          totalTime += timeDiffMins;
-          validCount++;
-        }
-      }
-
-      if (validCount > 0) {
-        avgTimeMins = Math.max(1, Math.round(totalTime / validCount));
-      }
+    const countersOnBreak = await Counter.countDocuments({ service: serviceId, isOnBreak: true });
+    if (countersOnBreak > 0) {
+      estimatedWait += 30; // +30 mins penalty if counters are on break
     }
 
-    const estimatedWait = avgTimeMins * patientsAhead;
     let reason = "Queue is progressing normally.";
     let trend = "normal";
 

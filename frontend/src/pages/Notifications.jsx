@@ -45,6 +45,10 @@ const Notifications = () => {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [markingAll, setMarkingAll] = useState(false);
 
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [isBulkDeleting, setIsBulkDeleting] = useState(false);
+  const [isSelectionMode, setIsSelectionMode] = useState(false);
+
   const filterConfig = useMemo(
     () => [
       {
@@ -83,6 +87,8 @@ const Notifications = () => {
 
       const list = res?.data?.notifications || res?.data || [];
       setNotifications(list.map(normalizeNotification));
+      setSelectedIds([]); // clear selection on fetch
+      setIsSelectionMode(false);
     } catch (err) {
       toast.error(
         err?.response?.data?.message || "Failed to fetch notifications."
@@ -141,18 +147,42 @@ const Notifications = () => {
     }
   };
 
-  const handleDelete = async () => {
-    if (!deletingId) return;
+  const toggleSelection = (id) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
+    );
+  };
 
+  const toggleSelectAll = (checked) => {
+    if (checked) {
+      setSelectedIds(filteredData.map((n) => n._id));
+    } else {
+      setSelectedIds([]);
+    }
+  };
+
+  const handleDelete = async () => {
     try {
-      await api.delete(`/notifications/${deletingId}`);
-      toast.success("Notification deleted.");
-      setNotifications((prev) => prev.filter((n) => n._id !== deletingId));
+      if (isBulkDeleting) {
+        if (selectedIds.length === 0) return;
+        await api.post("/notifications/bulk-delete", { ids: selectedIds });
+        setNotifications((prev) => prev.filter((n) => !selectedIds.includes(n._id)));
+        setSelectedIds([]);
+        setIsSelectionMode(false);
+        toast.success(`${selectedIds.length} notifications deleted.`);
+      } else {
+        if (!deletingId) return;
+        await api.delete(`/notifications/${deletingId}`);
+        setNotifications((prev) => prev.filter((n) => n._id !== deletingId));
+        toast.success("Notification deleted.");
+        setSelectedIds((prev) => prev.filter(id => id !== deletingId));
+      }
       setDeletingId(null);
+      setIsBulkDeleting(false);
       setShowDeleteModal(false);
     } catch (err) {
       toast.error(
-        err?.response?.data?.message || "Failed to delete notification."
+        err?.response?.data?.message || "Failed to delete notification(s)."
       );
     }
   };
@@ -216,26 +246,59 @@ const Notifications = () => {
             </p>
           </div>
 
-          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-            <button
-              onClick={() => fetchNotifications(true)}
-              className="nm-btn-secondary !h-12 !px-6 !rounded-full w-full sm:w-auto flex items-center justify-center gap-2"
-            >
-              <RefreshCw
-                className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`}
-              />
-              Refresh
-            </button>
-
-            {stats.unread > 0 && (
-              <button
-                onClick={handleMarkAllRead}
-                disabled={markingAll}
-                className="nm-btn-primary !h-12 !px-6 !rounded-full w-full sm:w-auto flex items-center justify-center gap-2"
-              >
-                <CheckCheck className="h-4 w-4" />
-                {markingAll ? "Marking..." : "Mark All Read"}
-              </button>
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row flex-wrap justify-end">
+            {isSelectionMode ? (
+              <>
+                <button
+                  onClick={() => {
+                    setIsSelectionMode(false);
+                    setSelectedIds([]);
+                  }}
+                  className="nm-btn-secondary !h-12 !px-6 !rounded-full w-full sm:w-auto flex items-center justify-center gap-2"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={() => {
+                    if (selectedIds.length === 0) return toast.error("Select at least one notification.");
+                    setIsBulkDeleting(true);
+                    setShowDeleteModal(true);
+                  }}
+                  className="nm-btn-danger !h-12 !px-6 !rounded-full w-full sm:w-auto flex items-center justify-center gap-2"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  Delete ({selectedIds.length})
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  onClick={() => setIsSelectionMode(true)}
+                  className="nm-btn-danger !h-12 !px-6 !rounded-full w-full sm:w-auto flex items-center justify-center gap-2"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  Delete
+                </button>
+                <button
+                  onClick={() => fetchNotifications(true)}
+                  className="nm-btn-secondary !h-12 !px-6 !rounded-full w-full sm:w-auto flex items-center justify-center gap-2"
+                >
+                  <RefreshCw
+                    className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`}
+                  />
+                  Refresh
+                </button>
+                {stats.unread > 0 && (
+                  <button
+                    onClick={handleMarkAllRead}
+                    disabled={markingAll}
+                    className="nm-btn-primary !h-12 !px-6 !rounded-full w-full sm:w-auto flex items-center justify-center gap-2"
+                  >
+                    <CheckCheck className="h-4 w-4" />
+                    {markingAll ? "Marking..." : "Mark All Read"}
+                  </button>
+                )}
+              </>
             )}
           </div>
         </div>
@@ -276,6 +339,21 @@ const Notifications = () => {
         />
 
         <div className="mt-5 space-y-4">
+          {filteredData.length > 0 && !loading && isSelectionMode && (
+            <div className="flex items-center gap-3 px-2 pb-2 border-b border-[rgba(163,177,198,0.2)]">
+              <input
+                type="checkbox"
+                id="selectAll"
+                checked={filteredData.length > 0 && selectedIds.length === filteredData.length}
+                onChange={(e) => toggleSelectAll(e.target.checked)}
+                className="h-4 w-4 accent-[var(--nm-danger)] cursor-pointer shrink-0"
+              />
+              <label htmlFor="selectAll" className="text-sm font-bold text-[var(--nm-text-muted)] cursor-pointer select-none">
+                Select All
+              </label>
+            </div>
+          )}
+
           {loading ? (
             <EmptyState text="Loading notifications..." />
           ) : filteredData.length === 0 ? (
@@ -290,6 +368,15 @@ const Notifications = () => {
                     : "ring-2 ring-[var(--nm-accent-glow)]"
                 }`}
               >
+                {isSelectionMode && (
+                  <input 
+                    type="checkbox"
+                    checked={selectedIds.includes(n._id)}
+                    onChange={() => toggleSelection(n._id)}
+                    className="mt-3 h-4 w-4 accent-[var(--nm-danger)] cursor-pointer shrink-0"
+                  />
+                )}
+
                 <div
                   className={`mt-0.5 shrink-0 ${
                     n.isRead ? "nm-circle-inset h-9 w-9 text-[var(--nm-text-muted)]" : "nm-circle-accent h-9 w-9"
@@ -327,19 +414,6 @@ const Notifications = () => {
                         {busyId === n._id ? "Marking..." : "Mark read"}
                       </button>
                     )}
-
-                    {role === "admin" && (
-                      <button
-                        onClick={() => {
-                          setDeletingId(n._id);
-                          setShowDeleteModal(true);
-                        }}
-                        className="nm-btn-danger h-8 px-3 text-xs font-semibold"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                        Delete
-                      </button>
-                    )}
                   </div>
                 </div>
               </div>
@@ -353,13 +427,16 @@ const Notifications = () => {
         onClose={() => {
           setShowDeleteModal(false);
           setDeletingId(null);
+          setIsBulkDeleting(false);
         }}
-        title="Delete Notification"
+        title={isBulkDeleting ? "Delete Notifications" : "Delete Notification"}
         size="sm"
       >
         <div className="space-y-4">
           <p className="text-sm text-[var(--nm-text-muted)]">
-            Delete this notification? This cannot be undone.
+            {isBulkDeleting
+              ? `Are you sure you want to delete ${selectedIds.length} notifications? This cannot be undone.`
+              : "Delete this notification? This cannot be undone."}
           </p>
 
           <div className="flex justify-end gap-3 pt-4 border-t border-dashed border-[var(--nm-shadow-dark)]/40">
@@ -367,6 +444,7 @@ const Notifications = () => {
               onClick={() => {
                 setShowDeleteModal(false);
                 setDeletingId(null);
+                setIsBulkDeleting(false);
               }}
               className="nm-btn-secondary h-11 px-6 font-medium"
             >

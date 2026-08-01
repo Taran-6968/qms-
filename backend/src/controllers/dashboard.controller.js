@@ -12,6 +12,21 @@ export const getSummary = async (req, res) => {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
+  let filter = {};
+  if (req.user && req.user.role === "staff") {
+    const counters = await Counter.find({ staff: req.user.id });
+    if (counters.length > 0) {
+      const serviceIds = counters.map(c => c.service).filter(Boolean);
+      if (serviceIds.length > 0) filter.service = { $in: serviceIds };
+      else {
+        const branchIds = counters.map(c => c.branch).filter(Boolean);
+        if (branchIds.length > 0) filter.branch = { $in: branchIds };
+      }
+    } else {
+      filter._id = null;
+    }
+  }
+
   const [
     totalBranches,
     activeBranches,
@@ -34,16 +49,16 @@ export const getSummary = async (req, res) => {
     Service.countDocuments(),
     Counter.countDocuments(),
     Counter.countDocuments({ isOpen: true }),
-    QueueToken.countDocuments({ createdAt: { $gte: today } }),
-    QueueToken.countDocuments({ status: "waiting" }),
-    QueueToken.countDocuments({ status: "serving" }),
-    QueueToken.countDocuments({ status: "served", createdAt: { $gte: today } }),
-    QueueToken.countDocuments({ status: "cancelled", createdAt: { $gte: today } }),
-    Appointment.countDocuments({ requestedAt: { $gte: today } }),
-    Appointment.countDocuments({ status: "pending" }),
-    Appointment.countDocuments({ status: "confirmed" }),
-    QueueToken.aggregate([{ $group: { _id: "$status", count: { $sum: 1 } } }, { $sort: { count: -1 } }]),
-    QueueToken.aggregate([{ $group: { _id: "$priority", count: { $sum: 1 } } }, { $sort: { count: -1 } }]),
+    QueueToken.countDocuments({ ...filter, createdAt: { $gte: today } }),
+    QueueToken.countDocuments({ ...filter, status: "waiting" }),
+    QueueToken.countDocuments({ ...filter, status: "serving" }),
+    QueueToken.countDocuments({ ...filter, status: "served", createdAt: { $gte: today } }),
+    QueueToken.countDocuments({ ...filter, status: "cancelled", createdAt: { $gte: today } }),
+    Appointment.countDocuments({ ...filter, requestedAt: { $gte: today } }),
+    Appointment.countDocuments({ ...filter, status: "pending" }),
+    Appointment.countDocuments({ ...filter, status: "confirmed" }),
+    QueueToken.aggregate([{ $match: filter }, { $group: { _id: "$status", count: { $sum: 1 } } }, { $sort: { count: -1 } }]),
+    QueueToken.aggregate([{ $match: filter }, { $group: { _id: "$priority", count: { $sum: 1 } } }, { $sort: { count: -1 } }]),
   ]);
 
   return res.status(200).json({
@@ -146,6 +161,7 @@ export const getStaffPerformance = async (req, res) => {
         staffEmail: "$staffUser.email",
         totalServed: { $ifNull: [{ $arrayElemAt: ["$servedTokens.totalServed", 0] }, 0] },
         isOpen: 1,
+        isOnBreak: 1,
         lastServedAt: 1,
       },
     },

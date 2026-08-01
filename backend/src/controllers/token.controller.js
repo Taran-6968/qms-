@@ -4,21 +4,46 @@ import Counter from "../models/Counter.model.js";
 import Notification from "../models/Notification.model.js";
 import VisitHistory from "../models/VisitHistory.model.js";
 import Appointment from "../models/Appointment.model.js";
+import User from "../models/User.model.js";
 import { calculateDynamicWaitTime, getRecommendations, getLiveAIWaitMetrics } from "../services/ai.service.js";
 
 const makeTokenNo = (n) => String(n).padStart(3, "0");
 
-const notify = async (data) =>
-  Notification.create({
+const notify = async (data) => {
+  if (data.user) {
+    const userObj = await User.findById(data.user).select("role");
+    if (userObj && (userObj.role === "admin" || userObj.role === "staff")) {
+      return; // Skip token notifications for admins/staff (walk-ins)
+    }
+  }
+  return Notification.create({
     sentVia: "push",
     ...data,
   });
+};
 
 const getTokenOwnerId = (token) => String(token.user?._id || token.user);
 const canManageTokens = (role) => ["admin", "staff"].includes(role);
 
 export const listTokens = async (req, res) => {
   const filter = canManageTokens(req.user.role) ? {} : { user: req.user.id };
+
+  if (req.user.role === "staff") {
+    const counters = await Counter.find({ staff: req.user.id });
+    if (counters.length > 0) {
+      const serviceIds = counters.map((c) => c.service).filter(Boolean);
+      if (serviceIds.length > 0) {
+        filter.service = { $in: serviceIds };
+      } else {
+        const branchIds = counters.map((c) => c.branch).filter(Boolean);
+        if (branchIds.length > 0) {
+          filter.branch = { $in: branchIds };
+        }
+      }
+    } else {
+      filter._id = null;
+    }
+  }
 
   const tokens = await QueueToken.find(filter)
     .sort({ createdAt: -1 })
@@ -58,12 +83,26 @@ export const getQueueStatus = async (req, res) => {
   if (branch) filter.branch = branch;
   if (service) filter.service = service;
 
+  if (req.user && req.user.role === "staff") {
+    const counters = await Counter.find({ staff: req.user.id });
+    if (counters.length > 0) {
+      const serviceIds = counters.map(c => c.service).filter(Boolean);
+      if (serviceIds.length > 0) filter.service = { $in: serviceIds };
+      else {
+        const branchIds = counters.map(c => c.branch).filter(Boolean);
+        if (branchIds.length > 0) filter.branch = { $in: branchIds };
+      }
+    } else {
+      filter._id = null; // No counters assigned, show empty
+    }
+  }
+
   const tokens = await QueueToken.find({
     ...filter,
     status: { $in: ["waiting", "called", "serving"] },
     isCheckedIn: true,
   })
-    .sort({ priority: 1, queuePosition: 1, createdAt: 1 })
+    .sort({ priorityWeight: 1, queuePosition: 1, createdAt: 1 })
     .populate("user", "name phone")
     .populate("branch", "name city")
     .populate("service", "name")
@@ -226,6 +265,81 @@ export const issueToken = async (req, res) => {
   }
 };
 
+const markTokenAsServed = async (tokenDoc, now) => {
+  tokenDoc.status = "served";
+  tokenDoc.servedAt = now;
+
+  const counter = tokenDoc.counter ? await Counter.findById(tokenDoc.counter) : null;
+  if (counter) {
+    counter.isOccupied = false;
+    counter.currentToken = undefined;
+    counter.lastServedAt = now;
+    await counter.save();
+  }
+
+  const arrivedAt = tokenDoc.arrivalAt || tokenDoc.createdAt;
+  const startedAt = tokenDoc.calledAt || tokenDoc.arrivalAt || tokenDoc.createdAt;
+  const endedAt = now;
+
+  await VisitHistory.create({
+    user: tokenDoc.user,
+    branch: tokenDoc.branch,
+    service: tokenDoc.service,
+    appointment: tokenDoc.appointment || undefined,
+    token: tokenDoc._id,
+    arrivedAt,
+    startedAt,
+    endedAt,
+    totalWaitMins: Math.max(0, Math.round((startedAt - arrivedAt) / 60000)),
+    totalServiceMins: Math.max(0, Math.round((endedAt - startedAt) / 60000)),
+    feedbackGiven: false,
+  });
+
+  if (tokenDoc.appointment) {
+    const app = await Appointment.findById(tokenDoc.appointment);
+    if (app) {
+      app.status = "visited";
+      app.isConfirmed = true;
+      app.automationStatus = "completed";
+      app.visitMarkedAt = now;
+      await app.save();
+    }
+  }
+
+  // Auto-advance next waiting patient
+  const nextToken = await QueueToken.findOne({
+    branch: tokenDoc.branch,
+    service: tokenDoc.service,
+    status: "waiting",
+    isCheckedIn: true
+  }).sort({ priorityWeight: 1, queuePosition: 1, createdAt: 1 });
+
+  if (nextToken) {
+    nextToken.status = "called";
+    nextToken.calledAt = now;
+    nextToken.counter = tokenDoc.counter; // Assign to the same counter
+    await nextToken.save();
+
+    if (counter) {
+      counter.isOccupied = true;
+      counter.currentToken = nextToken._id;
+      await counter.save();
+    }
+  }
+
+  await tokenDoc.save();
+
+  await notify({
+    user: tokenDoc.user,
+    title: "Service completed",
+    body: `Your token ${tokenDoc.tokenNo} has been served.`,
+    type: "service_ended",
+    relatedToken: tokenDoc._id,
+    relatedAppointment: tokenDoc.appointment,
+    payload: { status: "served" },
+  });
+};
+
 export const updateTokenStatus = async (req, res) => {
   const { status } = req.body;
   const token = await QueueToken.findById(req.params.id);
@@ -252,25 +366,38 @@ export const updateTokenStatus = async (req, res) => {
   }
 
   if (status === "serving") {
-    // Auto-mark previous serving token as served
+    // Auto-mark previous serving token as served with full logic
     const prevServing = await QueueToken.findOne({
       branch: token.branch,
       service: token.service,
       status: "serving"
     });
     if (prevServing && prevServing._id.toString() !== token._id.toString()) {
-      prevServing.status = "served";
-      prevServing.servedAt = now;
-      await prevServing.save();
+      await markTokenAsServed(prevServing, now);
     }
 
     token.status = "serving";
     if (!token.calledAt) token.calledAt = now;
+    
+    // Assign token to the current staff member's counter
+    if (!token.counter) {
+      const counterObj = await Counter.findOne({
+        staff: req.user.id,
+        branch: token.branch,
+        service: token.service
+      });
+      if (counterObj) {
+        token.counter = counterObj._id;
+        counterObj.isOccupied = true;
+        counterObj.currentToken = token._id;
+        await counterObj.save();
+      }
+    }
 
     await notify({
       user: token.user,
-      title: "Service started",
-      body: `Service has started for token ${token.tokenNo}.`,
+      title: "It's your turn!",
+      body: `Please proceed to the cabin. Your token ${token.tokenNo} has been called.`,
       type: "service_started",
       relatedToken: token._id,
       relatedAppointment: token.appointment,
@@ -279,76 +406,7 @@ export const updateTokenStatus = async (req, res) => {
   }
 
   if (status === "served") {
-    token.status = "served";
-    token.servedAt = now;
-
-    const counter = token.counter ? await Counter.findById(token.counter) : null;
-    if (counter) {
-      counter.isOccupied = false;
-      counter.currentToken = undefined;
-      counter.lastServedAt = now;
-      await counter.save();
-    }
-
-    const arrivedAt = token.arrivalAt || token.createdAt;
-    const startedAt = token.calledAt || token.arrivalAt || token.createdAt;
-    const endedAt = now;
-
-    await VisitHistory.create({
-      user: token.user,
-      branch: token.branch,
-      service: token.service,
-      appointment: token.appointment || undefined,
-      token: token._id,
-      arrivedAt,
-      startedAt,
-      endedAt,
-      totalWaitMins: Math.max(0, Math.round((startedAt - arrivedAt) / 60000)),
-      totalServiceMins: Math.max(0, Math.round((endedAt - startedAt) / 60000)),
-      feedbackGiven: false,
-    });
-
-    if (token.appointment) {
-      const app = await Appointment.findById(token.appointment);
-      if (app) {
-        app.status = "visited";
-        app.isConfirmed = true;
-        app.automationStatus = "completed";
-        app.visitMarkedAt = now;
-        await app.save();
-      }
-    }
-
-    // Auto-advance next waiting patient
-    const nextToken = await QueueToken.findOne({
-      branch: token.branch,
-      service: token.service,
-      status: "waiting",
-      isCheckedIn: true
-    }).sort({ priority: 1, queuePosition: 1, createdAt: 1 });
-
-    if (nextToken) {
-      nextToken.status = "called";
-      nextToken.calledAt = now;
-      nextToken.counter = token.counter; // Assign to the same counter
-      await nextToken.save();
-
-      if (counter) {
-        counter.isOccupied = true;
-        counter.currentToken = nextToken._id;
-        await counter.save();
-      }
-    }
-
-    await notify({
-      user: token.user,
-      title: "Service completed",
-      body: `Your token ${token.tokenNo} has been served.`,
-      type: "service_ended",
-      relatedToken: token._id,
-      relatedAppointment: token.appointment,
-      payload: { status: "served" },
-    });
+    await markTokenAsServed(token, now);
   }
 
   if (status === "paused") {

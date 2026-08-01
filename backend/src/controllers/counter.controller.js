@@ -130,20 +130,22 @@ export const updateCounterStatus = async (req, res) => {
 
   if (status !== undefined) {
     // Frontend sends a string status — map it to the boolean fields the model uses.
-    if (!["open", "closed", "busy"].includes(status)) {
+    if (!["open", "closed", "busy", "break", "resume"].includes(status)) {
       return res.status(400).json({
         success: false,
-        message: "status must be one of: open, closed, busy.",
+        message: "status must be one of: open, closed, busy, break, resume.",
       });
     }
 
     if (status === "open") {
       counter.isOpen = true;
+      counter.isOnBreak = false;
       // Only clear isOccupied if the counter isn't actively serving a token
       if (!counter.currentToken) counter.isOccupied = false;
     } else if (status === "closed") {
       counter.isOpen = false;
       counter.isOccupied = false;
+      counter.isOnBreak = false;
       // Release any currently held token back to waiting
       if (counter.currentToken) {
         await QueueToken.findByIdAndUpdate(counter.currentToken, {
@@ -156,6 +158,37 @@ export const updateCounterStatus = async (req, res) => {
     } else if (status === "busy") {
       counter.isOpen = true;
       counter.isOccupied = true;
+      counter.isOnBreak = false;
+    } else if (status === "break") {
+      counter.isOnBreak = true;
+      if (counter.service) {
+        const waitingTokens = await QueueToken.find({ service: counter.service, status: "waiting", isCheckedIn: true });
+        for (const t of waitingTokens) {
+          await notify({
+            user: t.user,
+            title: "Queue Paused",
+            body: "Your doctor is on a short break. Queue wait times are temporarily extended.",
+            type: "queue_delayed",
+            relatedToken: t._id,
+            relatedAppointment: t.appointment
+          });
+        }
+      }
+    } else if (status === "resume") {
+      counter.isOnBreak = false;
+      if (counter.service) {
+        const waitingTokens = await QueueToken.find({ service: counter.service, status: "waiting", isCheckedIn: true });
+        for (const t of waitingTokens) {
+          await notify({
+            user: t.user,
+            title: "Queue Resumed",
+            body: "Doctor is back from break. The queue is now resuming.",
+            type: "queue_delayed",
+            relatedToken: t._id,
+            relatedAppointment: t.appointment
+          });
+        }
+      }
     }
   } else {
     // Internal / direct boolean updates (used by openCounter / closeCounter routes)
@@ -280,7 +313,7 @@ export const callNextToken = async (req, res) => {
     query.service = counter.service;
   }
 
-  const nextToken = await QueueToken.findOne(query).sort({ priority: 1, queuePosition: 1, createdAt: 1 });
+  const nextToken = await QueueToken.findOne(query).sort({ priorityWeight: 1, queuePosition: 1, createdAt: 1 });
 
   if (!nextToken) {
     counter.currentToken = undefined;

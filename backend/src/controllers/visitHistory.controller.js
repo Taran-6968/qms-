@@ -1,11 +1,12 @@
 import VisitHistory from "../models/VisitHistory.model.js";
 import QueueToken from "../models/QueueToken.model.js";
+import Counter from "../models/Counter.model.js";
 
 const canAccess = (record, user) => {
   if (!record || !user) return false;
   return (
     user.role === "admin" ||
-    String(record.user?._id || record.user) === String(user._id)
+    String(record.user?._id || record.user) === String(user.id || user._id)
   );
 };
 
@@ -16,7 +17,26 @@ const toDate = (value) => {
 
 export const listVisitHistory = async (req, res) => {
   // Admins see all records; users see only their own.
-  const filter = req.user.role === "admin" ? {} : { user: req.user._id };
+  // Staff see records matching their assigned services/branches.
+  let filter = {};
+  if (req.user.role === "admin") {
+    filter = {};
+  } else if (req.user.role === "staff") {
+    const counters = await Counter.find({ staff: req.user.id });
+    if (counters.length > 0) {
+      const serviceIds = counters.map(c => c.service).filter(Boolean);
+      if (serviceIds.length > 0) {
+        filter = { service: { $in: serviceIds } };
+      } else {
+        const branchIds = counters.map(c => c.branch).filter(Boolean);
+        filter = branchIds.length > 0 ? { branch: { $in: branchIds } } : {};
+      }
+    } else {
+      filter = { _id: null }; // Staff not assigned to any counter, see nothing (or we could use { user: req.user.id })
+    }
+  } else {
+    filter = { user: req.user.id };
+  }
 
   const data = await VisitHistory.find(filter)
     .sort({ arrivedAt: -1 })
@@ -95,6 +115,7 @@ export const createVisitHistory = async (req, res) => {
 };
 
 export const updateFeedback = async (req, res) => {
+  const { rating, comment } = req.body;
   const record = await VisitHistory.findById(req.params.id);
 
   if (!record) {
@@ -105,6 +126,8 @@ export const updateFeedback = async (req, res) => {
     return res.status(403).json({ success: false, message: "Forbidden" });
   }
 
+  if (rating) record.rating = rating;
+  if (comment) record.comment = comment;
   record.feedbackGiven = true;
   await record.save();
 

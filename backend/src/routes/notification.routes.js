@@ -8,6 +8,7 @@ import {
   markAsRead,
   markAllAsRead,
   deleteNotification,
+  bulkDeleteNotifications,
 } from "../controllers/notification.controller.js";
 
 const router = Router();
@@ -17,6 +18,7 @@ router.get("/:id", isLoggedIn, asyncHandler(getNotification));
 router.post("/", isLoggedIn, isStaff, asyncHandler(createNotification));
 router.patch("/read-all", isLoggedIn, asyncHandler(markAllAsRead));
 router.patch("/:id/read", isLoggedIn, asyncHandler(markAsRead));
-router.delete("/:id", isLoggedIn, isAdmin, asyncHandler(deleteNotification));
+router.post("/bulk-delete", isLoggedIn, asyncHandler(bulkDeleteNotifications));
+router.delete("/:id", isLoggedIn, asyncHandler(deleteNotification));
 
 export default router;
