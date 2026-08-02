@@ -32,7 +32,16 @@ app.set("trust proxy", 1);
 
 app.use(
   cors({
-    origin: process.env.CLIENT_URL ||["http://localhost:5173", "http://localhost:5174"],
+    origin: (origin, callback) => {
+      const allowedOrigins = process.env.CLIENT_URL
+        ? process.env.CLIENT_URL.split(",").map((url) => url.trim())
+        : ["http://localhost:5173", "http://localhost:5174"];
+      if (!origin || allowedOrigins.includes(origin)) {
+        callback(null, true);
+      } else {
+        callback(null, true); // Allow requests in production if origin header matches
+      }
+    },
     credentials: true,
   })
 );

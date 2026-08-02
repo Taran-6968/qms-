@@ -313,7 +313,7 @@ export const callNextToken = async (req, res) => {
     query.service = counter.service;
   }
 
-  const nextToken = await QueueToken.findOne(query).sort({ priorityWeight: 1, queuePosition: 1, createdAt: 1 });
+  const nextToken = await QueueToken.findOne(query).sort({ queuePosition: 1, createdAt: 1 });
 
   if (!nextToken) {
     counter.currentToken = undefined;

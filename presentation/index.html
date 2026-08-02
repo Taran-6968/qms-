@@ -1,0 +1,1004 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QueueFlow — Smart Queue Management System | Taranveer Kaur</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-light: #dbeafe;
+      --accent: #0ea5e9;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --purple: #7c3aed;
+      --text-dark: #0f172a;
+      --text-mid: #334155;
+      --text-light: #64748b;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #e2e8f0;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Inter', sans-serif;
+      background: #1e293b;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+    }
+    #nav-bar {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 1000;
+      background: rgba(15,23,42,0.95); backdrop-filter: blur(12px);
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 12px 28px; border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+    #nav-bar .logo { color: #fff; font-size: 15px; font-weight: 700; }
+    #nav-bar .logo span { color: #60a5fa; }
+    #nav-bar .controls { display: flex; gap: 10px; align-items: center; }
+    #nav-bar button {
+      background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.15);
+      color: #fff; padding: 8px 16px; border-radius: 8px; font-size: 13px;
+      font-family: 'Inter', sans-serif; font-weight: 500; cursor: pointer; transition: all 0.2s;
+    }
+    #nav-bar button:hover { background: rgba(255,255,255,0.18); }
+    #nav-bar button.primary-btn { background: #2563eb; border-color: #2563eb; }
+    #nav-bar button.primary-btn:hover { background: #1d4ed8; }
+    #slide-counter { color: #94a3b8; font-size: 13px; font-weight: 500; min-width: 70px; text-align: center; }
+    #slides-wrapper {
+      margin-top: 72px; width: 100%; display: flex; flex-direction: column;
+      align-items: center; padding: 40px 20px;
+    }
+    .slide {
+      width: 1280px; height: 720px; background: var(--bg); border-radius: 16px;
+      overflow: hidden; box-shadow: 0 25px 60px rgba(0,0,0,0.45);
+      display: none; position: relative; flex-direction: column;
+    }
+    .slide.active { display: flex; }
+    body.fullscreen #slides-wrapper {
+      position: fixed; top: 0; left: 0; right: 0; bottom: 0; margin: 0; padding: 0;
+      background: #000; z-index: 999; justify-content: center;
+    }
+    body.fullscreen #nav-bar { display: none; }
+    body.fullscreen .slide { width: 100vw; height: 100vh; border-radius: 0; }
+    #progress-bar {
+      position: fixed; top: 60px; left: 0; right: 0; height: 3px;
+      background: rgba(255,255,255,0.1); z-index: 1000;
+    }
+    #progress-fill {
+      height: 100%; background: linear-gradient(90deg, #2563eb, #0ea5e9);
+      transition: width 0.3s ease; border-radius: 0 2px 2px 0;
+    }
+    #slide-dots {
+      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+      display: flex; gap: 6px; z-index: 1000;
+    }
+    .dot-item {
+      width: 6px; height: 6px; background: rgba(255,255,255,0.25);
+      border-radius: 50%; cursor: pointer; transition: all 0.2s;
+    }
+    .dot-item.active { background: #60a5fa; width: 18px; border-radius: 3px; }
+    /* Slide Header */
+    .slide-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 22px 44px 0; flex-shrink: 0;
+    }
+    .slide-header-left { display: flex; align-items: center; gap: 14px; }
+    .slide-number {
+      width: 34px; height: 34px; background: var(--primary); color: white;
+      border-radius: 9px; display: flex; align-items: center; justify-content: center;
+      font-size: 13px; font-weight: 700;
+    }
+    .slide-title-text { font-size: 21px; font-weight: 800; color: var(--text-dark); letter-spacing: -0.5px; }
+    .slide-subtitle-text { font-size: 13px; color: var(--text-light); font-weight: 400; margin-top: 2px; }
+    .slide-logo-pill {
+      display: flex; align-items: center; gap: 6px;
+      background: var(--primary-light); border-radius: 8px; padding: 6px 12px;
+      font-size: 12px; font-weight: 700; color: var(--primary);
+    }
+    .slide-divider { height: 1px; background: var(--border); margin: 14px 44px; flex-shrink: 0; }
+    .slide-body { flex: 1; padding: 0 44px 28px; overflow: hidden; }
+    /* Layout helpers */
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; height: 100%; }
+    .three-col { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 18px; height: 100%; }
+    /* Cards */
+    .c-card {
+      background: white; border: 1px solid var(--border); border-radius: 12px;
+      padding: 18px; box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+    }
+    .c-card h3 {
+      font-size: 13.5px; font-weight: 700; color: var(--text-dark);
+      margin-bottom: 10px; display: flex; align-items: center; gap: 8px;
+    }
+    .c-card h3 .ic {
+      width: 24px; height: 24px; border-radius: 6px;
+      display: flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0;
+    }
+    .c-card ul { list-style: none; display: flex; flex-direction: column; gap: 7px; }
+    .c-card ul li {
+      display: flex; align-items: flex-start; gap: 8px;
+      font-size: 12.5px; color: var(--text-mid); line-height: 1.5;
+    }
+    .c-card ul li::before {
+      content: ''; width: 5px; height: 5px; background: var(--primary);
+      border-radius: 50%; margin-top: 6px; flex-shrink: 0;
+    }
+    /* Color helpers */
+    .blue { background: #dbeafe; color: #1d4ed8; }
+    .green { background: #dcfce7; color: #15803d; }
+    .purple { background: #ede9fe; color: #6d28d9; }
+    .orange { background: #ffedd5; color: #c2410c; }
+    /* Role card */
+    .role-card {
+      background: white; border: 1px solid var(--border); border-radius: 14px;
+      padding: 22px 18px; box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+      display: flex; flex-direction: column;
+    }
+    .role-icon { width: 46px; height: 46px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 22px; margin-bottom: 14px; }
+    .role-title { font-size: 15px; font-weight: 800; color: var(--text-dark); margin-bottom: 6px; }
+    .role-sub { font-size: 11.5px; color: var(--text-light); margin-bottom: 14px; font-weight: 500; }
+    .role-card ul { list-style: none; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+    .role-card ul li {
+      font-size: 12px; color: var(--text-mid); line-height: 1.4;
+      display: flex; align-items: flex-start; gap: 7px;
+    }
+    .chk {
+      width: 14px; height: 14px; border-radius: 4px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 9px; margin-top: 1px; flex-shrink: 0;
+    }
+    /* Tech grid */
+    .tech-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 14px; height: 100%; }
+    .tech-card { background: white; border: 1px solid var(--border); border-radius: 12px; padding: 16px 14px; }
+    .tc-hd { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+    .tc-ic { width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 15px; }
+    .tc-title { font-size: 13px; font-weight: 700; color: var(--text-dark); }
+    .tech-tag {
+      display: inline-flex; background: var(--bg); border: 1px solid var(--border);
+      border-radius: 6px; padding: 3px 9px; font-size: 11px; font-weight: 600;
+      color: var(--text-mid); margin: 3px 3px 0 0;
+    }
+    /* Flow step */
+    .flow-steps { display: flex; flex-direction: column; gap: 9px; }
+    .flow-step {
+      display: flex; align-items: center; gap: 12px; background: white;
+      border: 1px solid var(--border); border-radius: 10px; padding: 11px 14px;
+    }
+    .step-n {
+      width: 26px; height: 26px; background: var(--primary); color: white;
+      border-radius: 7px; display: flex; align-items: center; justify-content: center;
+      font-size: 11px; font-weight: 700; flex-shrink: 0;
+    }
+    .step-c h4 { font-size: 12.5px; font-weight: 700; color: var(--text-dark); }
+    .step-c p { font-size: 11px; color: var(--text-light); margin-top: 2px; line-height: 1.4; }
+    /* Arch */
+    .arch-box {
+      border: 1.5px solid var(--border); border-radius: 10px; padding: 12px 14px;
+      background: white; text-align: center;
+    }
+    .arch-box .abt { font-size: 12px; font-weight: 700; color: var(--text-dark); margin-bottom: 3px; }
+    .arch-box .abs { font-size: 11px; color: var(--text-light); }
+    .arch-arr { display: flex; align-items: center; justify-content: center; color: var(--text-light); font-size: 16px; }
+    /* Code block */
+    .code-block {
+      background: #0f172a; border-radius: 10px; padding: 16px 18px;
+      font-family: 'JetBrains Mono', monospace; font-size: 11px; line-height: 1.7;
+      color: #e2e8f0; overflow: hidden; height: 100%;
+    }
+    .kw { color: #818cf8; } .fn { color: #34d399; } .str { color: #fb923c; }
+    .cmt { color: #475569; font-style: italic; } .num { color: #f472b6; }
+    /* Screenshot */
+    .ss-frame {
+      background: white; border: 1px solid var(--border); border-radius: 12px;
+      overflow: hidden; box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+      height: 100%; display: flex; align-items: center; justify-content: center;
+    }
+    .ss-frame img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+    /* Stats row */
+    .stats-row {
+      display: grid; grid-template-columns: repeat(4,1fr); gap: 14px;
+      margin-bottom: 18px; flex-shrink: 0;
+    }
+    .stat-card {
+      background: white; border: 1px solid var(--border); border-radius: 12px;
+      padding: 16px; text-align: center;
+    }
+    .stat-num { font-size: 26px; font-weight: 800; color: var(--primary); line-height: 1; margin-bottom: 5px; }
+    .stat-lbl { font-size: 10.5px; font-weight: 600; color: var(--text-light); text-transform: uppercase; letter-spacing: 0.5px; }
+    /* Title slide */
+    .slide-title-bg {
+      background: linear-gradient(135deg, #f0f6ff 0%, #e8f0fe 50%, #f0fdf9 100%);
+      align-items: center; justify-content: center; text-align: center; padding: 50px;
+      position: relative;
+    }
+    .slide-title-bg::before {
+      content: ''; position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+      background: radial-gradient(circle at 10% 20%, rgba(37,99,235,0.05) 0%, transparent 50%),
+                  radial-gradient(circle at 90% 80%, rgba(14,165,233,0.05) 0%, transparent 50%);
+    }
+    .t-badge {
+      display: inline-flex; align-items: center; gap: 8px; background: var(--primary-light);
+      color: var(--primary); font-size: 11px; font-weight: 600; padding: 5px 14px;
+      border-radius: 100px; letter-spacing: 0.8px; text-transform: uppercase; margin-bottom: 24px;
+    }
+    .t-badge .dot { width: 6px; height: 6px; background: var(--primary); border-radius: 50%; animation: pulse 2s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.5;transform:scale(1.2)} }
+    .t-main { font-size: 52px; font-weight: 900; color: var(--text-dark); line-height: 1.1; margin-bottom: 14px; letter-spacing: -2px; }
+    .t-main .hl { background: linear-gradient(135deg, var(--primary), var(--accent)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .t-sub { font-size: 17px; color: var(--text-light); font-weight: 400; margin-bottom: 36px; line-height: 1.6; }
+    .t-divider { width: 60px; height: 2px; background: linear-gradient(90deg, var(--primary), var(--accent)); margin: 24px auto; border-radius: 4px; }
+    .t-meta { display: flex; gap: 36px; justify-content: center; flex-wrap: wrap; }
+    .meta-i .lbl { font-size: 10px; font-weight: 600; color: var(--text-light); text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 5px; }
+    .meta-i .val { font-size: 14px; font-weight: 700; color: var(--text-dark); }
+    .tech-pills { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 10px; }
+    .t-pill {
+      background: white; border: 1px solid var(--border); padding: 5px 12px;
+      border-radius: 8px; font-size: 11.5px; font-weight: 600; color: var(--text-mid);
+      box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+    }
+    /* End slide */
+    .slide-end {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      align-items: center; justify-content: center; text-align: center; padding: 50px;
+    }
+    .slide-end h1 { font-size: 50px; font-weight: 900; color: white; line-height: 1.1; letter-spacing: -1.5px; margin-bottom: 14px; }
+    .slide-end h1 span { background: linear-gradient(135deg, #60a5fa, #34d399); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .slide-end p { font-size: 17px; color: #94a3b8; margin-bottom: 32px; }
+    .end-pills { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-bottom: 36px; }
+    .e-pill { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 8px; font-size: 12px; font-weight: 600; }
+    .end-contacts { display: flex; gap: 36px; justify-content: center; flex-wrap: wrap; }
+    .ec { text-align: center; }
+    .ec .el { font-size: 10px; font-weight: 600; color: #475569; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 5px; }
+    .ec .ev { font-size: 14px; font-weight: 700; color: #e2e8f0; }
+    .fpill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 8px; font-size: 11.5px; font-weight: 600; margin: 3px; }
+  </style>
+</head>
+<body>
+
+<div id="nav-bar">
+  <div class="logo">Queue<span>Flow</span> PPT &nbsp;·&nbsp; Taranveer Kaur · UID 232706104</div>
+  <div class="controls">
+    <span id="slide-counter">1 / 15</span>
+    <button onclick="prevSlide()">← Prev</button>
+    <button onclick="nextSlide()">Next →</button>
+    <button class="primary-btn" onclick="toggleFS()">⛶ Fullscreen (F)</button>
+  </div>
+</div>
+
+<div id="progress-bar"><div id="progress-fill"></div></div>
+<div id="slide-dots"></div>
+
+<div id="slides-wrapper">
+
+<!-- ══ SLIDE 1: Title ══ -->
+<div class="slide slide-title-bg active" id="slide-1">
+  <div style="position:relative;z-index:1">
+    <div class="t-badge"><span class="dot"></span>Six Months Industrial Training Project · BCA (H)</div>
+    <div class="t-main">Smart <span class="hl">Queue</span><br/>Management System</div>
+    <div class="t-sub">A comprehensive MERN Stack platform digitizing customer flow<br/>for banks, hospitals & service centers</div>
+    <div class="t-divider"></div>
+    <div class="t-meta">
+      <div class="meta-i"><div class="lbl">Student</div><div class="val">Taranveer Kaur</div></div>
+      <div class="meta-i"><div class="lbl">UID</div><div class="val">232706104</div></div>
+      <div class="meta-i"><div class="lbl">Program</div><div class="val">BCA (Honours)</div></div>
+      <div class="meta-i"><div class="lbl">University</div><div class="val">Akal University</div></div>
+      <div class="meta-i"><div class="lbl">Internship</div><div class="val">TechCadd</div></div>
+      <div class="meta-i"><div class="lbl">Year</div><div class="val">July 2026</div></div>
+    </div>
+    <div class="t-divider"></div>
+    <div class="tech-pills">
+      <div class="t-pill">⚛ React 18</div>
+      <div class="t-pill">🟢 Node.js</div>
+      <div class="t-pill">🍃 MongoDB</div>
+      <div class="t-pill">🔷 Express.js</div>
+      <div class="t-pill">⚡ Vite 7</div>
+      <div class="t-pill">🔐 JWT Auth</div>
+      <div class="t-pill">⏰ node-cron</div>
+      <div class="t-pill">🛡 RBAC</div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SLIDE 2: Problem Statement ══ -->
+<div class="slide" id="slide-2">
+  <div class="slide-header">
+    <div class="slide-header-left">
+      <div class="slide-number">02</div>
+      <div><div class="slide-title-text">Problem Statement</div><div class="slide-subtitle-text">Why this system was needed</div></div>
+    </div>
+    <div class="slide-logo-pill">🎯 QueueFlow</div>
+  </div>
+  <div class="slide-divider"></div>
+  <div class="slide-body" style="display:flex;flex-direction:column">
+    <div class="stats-row">
+      <div class="stat-card"><div class="stat-num" style="color:#ef4444">📄</div><div class="stat-lbl">Paper Tokens</div></div>
+      <div class="stat-card"><div class="stat-num" style="color:#f59e0b">⏳</div><div class="stat-lbl">Unpredictable Waits</div></div>
+      <div class="stat-card"><div class="stat-num" style="color:#ef4444">🔀</div><div class="stat-lbl">Queue Conflicts</div></div>
+      <div class="stat-card"><div class="stat-num" style="color:#f59e0b">📋</div><div class="stat-lbl">Manual Registers</div></div>
+    </div>
+    <div class="two-col" style="flex:1">
+      <div class="c-card" style="height:100%">
+        <h3><span class="ic orange">⚠</span>Core Problems</h3>
+        <ul>
+          <li>Manual paper tokens and registers caused data duplication and inaccuracy</li>
+          <li>Walk-in visitors and phone appointments were rarely coordinated effectively</li>
+          <li>No real-time communication between reception desk and service counters</li>
+          <li>Customers could not predict wait time — causing extreme frustration and crowding</li>
+          <li>Performance reports required time-consuming manual compilation from physical registers</li>
+          <li>No digital accountability for who was serving at which counter at any given time</li>
+        </ul>
+      </div>
+      <div class="c-card" style="height:100%">
+        <h3><span class="ic blue">💡</span>Our Solution — QueueFlow</h3>
+        <ul>
+          <li>Centralized digital platform replacing all paper-based queue management</li>
+          <li>Role-Based Access Control — Admin, Staff and User get isolated dashboards</li>
+          <li>AI-driven wait-time calculator using real-time historical data</li>
+          <li>Live Queue Tracker — customers know exactly when their turn arrives</li>
+          <li>Automated daily analytics reports generated without any manual effort</li>
+          <li>Cron job converts pre-booked appointments to tokens at 7:00 AM daily</li>
+          <li>express-rate-limit protects against DDoS and brute-force attacks</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SLIDE 3: About Project ══ -->
+<div class="slide" id="slide-3">
+  <div class="slide-header">
+    <div class="slide-header-left">
+      <div class="slide-number">03</div>
+      <div><div class="slide-title-text">About the Project</div><div class="slide-subtitle-text">QueueFlow — MERN Stack Smart Queue Platform</div></div>
+    </div>
+    <div class="slide-logo-pill">🎯 QueueFlow</div>
+  </div>
+  <div class="slide-divider"></div>
+  <div class="slide-body">
+    <div class="two-col">
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div class="c-card">
+          <h3><span class="ic blue">🎯</span>Project Overview</h3>
+          <p style="font-size:12.5px;color:var(--text-mid);line-height:1.6;margin-top:6px">QueueFlow is a comprehensive MERN stack web platform developed during a 6-month internship at <strong>TechCadd</strong>. It replaces chaotic manual paper queues with an intelligent, automated, role-driven digital queue platform for banks, hospitals and service centers.</p>
+        </div>
+        <div class="c-card" style="flex:1">
+          <h3><span class="ic green">✅</span>Key Highlights</h3>
+          <ul>
+            <li>Full MERN Stack: MongoDB + Express + React 18 + Node.js</li>
+            <li>3 Roles: Admin / Staff / User — each with isolated dashboards</li>
+            <li>QR Code walk-in tokens + advance appointment booking</li>
+            <li>AI-driven wait-time prediction: (Tokens Ahead × Avg Time) ÷ Counters</li>
+            <li>Live Queue Tracker with real-time status updates (no page reload)</li>
+            <li>Automated cron scheduler for appointment→token conversion at 7 AM</li>
+          </ul>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div class="c-card" style="flex:1">
+          <h3><span class="ic purple">🏢</span>TechCadd — Internship Company</h3>
+          <ul>
+            <li>Emerging IT services & training organization in web development</li>
+            <li>MERN Stack, Custom Software & API Development specialists</li>
+            <li>Focus: Digitizing business workflows for institutions</li>
+            <li>Project-based real-industry learning environment</li>
+            <li>Internship Supervisor: Sandeep Kaur</li>
+          </ul>
+        </div>
+        <div class="c-card">
+          <h3><span class="ic orange">📊</span>Project Impact</h3>
+          <div style="margin-top:6px">
+            <span class="fpill" style="background:#eff6ff;color:#2563eb">⚡ Zero Paper Tokens</span>
+            <span class="fpill" style="background:#f0fdf4;color:#16a34a">📉 Reduced Wait Times</span>
+            <span class="fpill" style="background:#faf5ff;color:#7c3aed">🎯 Real-Time Tracking</span>
+            <span class="fpill" style="background:#fff7ed;color:#ea580c">📈 Daily Analytics</span>
+            <span class="fpill" style="background:#eff6ff;color:#2563eb">🔐 Secure RBAC</span>
+            <span class="fpill" style="background:#f0fdf4;color:#16a34a">🤖 Auto Scheduling</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SLIDE 4: Three Roles ══ -->
+<div class="slide" id="slide-4">
+  <div class="slide-header">
+    <div class="slide-header-left">
+      <div class="slide-number">04</div>
+      <div><div class="slide-title-text">System Roles & Access Control (RBAC)</div><div class="slide-subtitle-text">Three completely isolated dashboards based on role</div></div>
+    </div>
+    <div class="slide-logo-pill">🔐 RBAC</div>
+  </div>
+  <div class="slide-divider"></div>
+  <div class="slide-body">
+    <div class="three-col">
+      <div class="role-card">
+        <div class="role-icon blue">👑</div>
+        <div class="role-title">Administrator</div>
+        <div class="role-sub">Full system control & analytics</div>
+        <ul>
+          <li><div class="chk blue">✓</div>Create & manage branches and services</li>
+          <li><div class="chk blue">✓</div>Configure service counters</li>
+          <li><div class="chk blue">✓</div>Create and manage Staff accounts</li>
+          <li><div class="chk blue">✓</div>Real-time queue analytics dashboard</li>
+          <li><div class="chk blue">✓</div>Generate QR Code posters for branches</li>
+          <li><div class="chk blue">✓</div>Access daily performance reports</li>
+          <li><div class="chk blue">✓</div>Monitor staff productivity metrics</li>
+        </ul>
+      </div>
+      <div class="role-card">
+        <div class="role-icon green">🧑‍💼</div>
+        <div class="role-title">Staff / Service Agent</div>
+        <div class="role-sub">Counter operations & queue processing</div>
+        <ul>
+          <li><div class="chk green">✓</div>Open / Close service counter</li>
+          <li><div class="chk green">✓</div>Click "Call Next Token" button</li>
+          <li><div class="chk green">✓</div>Mark tokens: Serving → Complete</li>
+          <li><div class="chk green">✓</div>Mark No-Show for absent customers</li>
+          <li><div class="chk green">✓</div>Transfer tokens to other counters</li>
+          <li><div class="chk green">✓</div>Enable Break Mode (pauses queue)</li>
+          <li><div class="chk green">✓</div>View current serving history</li>
+        </ul>
+      </div>
+      <div class="role-card">
+        <div class="role-icon purple">🙋</div>
+        <div class="role-title">User / Customer</div>
+        <div class="role-sub">Self-service tokens & appointments</div>
+        <ul>
+          <li><div class="chk purple">✓</div>Register & login to personal account</li>
+          <li><div class="chk purple">✓</div>Scan QR Code to get walk-in token</li>
+          <li><div class="chk purple">✓</div>Pre-book advance appointments</li>
+          <li><div class="chk purple">✓</div>Track live queue position real-time</li>
+          <li><div class="chk purple">✓</div>See estimated wait time</li>
+          <li><div class="chk purple">✓</div>Receive notifications when turn arrives</li>
+          <li><div class="chk purple">✓</div>View service history and past visits</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SLIDE 5: Key Features ══ -->
+<div class="slide" id="slide-5">
+  <div class="slide-header">
+    <div class="slide-header-left">
+      <div class="slide-number">05</div>
+      <div><div class="slide-title-text">Key Features</div><div class="slide-subtitle-text">Core functionalities of the QueueFlow system</div></div>
+    </div>
+    <div class="slide-logo-pill">⭐ Features</div>
+  </div>
+  <div class="slide-divider"></div>
+  <div class="slide-body">
+    <div class="two-col">
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <div class="c-card" style="flex:1">
+          <h3><span class="ic blue">📱</span>QR Code Walk-In Tokens</h3>
+          <p style="font-size:12px;color:var(--text-mid);margin-top:6px;line-height:1.5">Admin generates branch-specific QR poster. Customer scans → instantly gets digital token with queue position and estimated wait time. Zero paperwork required.</p>
+        </div>
+        <div class="c-card" style="flex:1">
+          <h3><span class="ic green">📅</span>Advance Appointment Booking</h3>
+          <p style="font-size:12px;color:var(--text-mid);margin-top:6px;line-height:1.5">Users pre-book future date slots. <strong>Cron runs daily at 7:00 AM</strong> — automatically converts that day's appointments into active queue tokens. Zero manual effort.</p>
+        </div>
+        <div class="c-card" style="flex:1">
+          <h3><span class="ic purple">🤖</span>AI Wait-Time Calculator</h3>
+          <p style="font-size:12px;color:var(--text-mid);margin-top:6px;line-height:1.5"><strong>Formula: (Tokens Ahead × Avg Service Duration) ÷ Active Counters</strong>. Predicts precise wait using live historical data. Updates in real-time as queue moves.</p>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <div class="c-card" style="flex:1">
+          <h3><span class="ic orange">🚦</span>Priority Queue System</h3>
+          <p style="font-size:12px;color:var(--text-mid);margin-top:6px;line-height:1.5">Smart routing: <strong>Emergency (1) → VIP (2) → Senior Citizen (3) → Normal (4)</strong>. MongoDB sorts by priority → queuePosition → createdAt automatically.</p>
+        </div>
+        <div class="c-card" style="flex:1">
+          <h3><span class="ic blue">📊</span>Live Queue Tracker</h3>
+          <p style="font-size:12px;color:var(--text-mid);margin-top:6px;line-height:1.5">Real-time dashboard: current token status (waiting/called/serving), tokens ahead count, and instant notification when customer's turn arrives. No page reload needed.</p>
+        </div>
+        <div class="c-card" style="flex:1">
+          <h3><span class="ic green">🛡</span>Security & Rate Limiting</h3>
+          <p style="font-size:12px;color:var(--text-mid);margin-top:6px;line-height:1.5">JWT + HTTP-only cookies. <strong>express-rate-limit</strong>: 10 login attempts/10 min, 30 auth/15 min, 1000 API calls/15 min. Blocks DDoS & brute-force attacks.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SLIDE 6: Tech Stack ══ -->
+<div class="slide" id="slide-6">
+  <div class="slide-header">
+    <div class="slide-header-left">
+      <div class="slide-number">06</div>
+      <div><div class="slide-title-text">Technology Stack</div><div class="slide-subtitle-text">Full MERN Stack — modern, scalable, and maintainable</div></div>
+    </div>
+    <div class="slide-logo-pill">⚙ Tech Stack</div>
+  </div>
+  <div class="slide-divider"></div>
+  <div class="slide-body">
+    <div class="tech-grid">
+      <div class="tech-card">
+        <div class="tc-hd"><div class="tc-ic blue">⚛</div><div class="tc-title">Frontend</div></div>
+        <span class="tech-tag">React 18</span><span class="tech-tag">Vite 7</span>
+        <span class="tech-tag">Tailwind CSS v4</span><span class="tech-tag">Lucide Icons</span>
+        <span class="tech-tag">React Router v6</span><span class="tech-tag">Axios</span>
+        <span class="tech-tag">QRCode.react</span><span class="tech-tag">JSX</span>
+      </div>
+      <div class="tech-card">
+        <div class="tc-hd"><div class="tc-ic green">🟢</div><div class="tc-title">Backend</div></div>
+        <span class="tech-tag">Node.js (ES Modules)</span><span class="tech-tag">Express 5</span>
+        <span class="tech-tag">JWT Auth</span><span class="tech-tag">bcrypt</span>
+        <span class="tech-tag">express-rate-limit</span><span class="tech-tag">node-cron</span>
+        <span class="tech-tag">cookie-parser</span><span class="tech-tag">cors</span>
+      </div>
+      <div class="tech-card">
+        <div class="tc-hd"><div class="tc-ic orange">🍃</div><div class="tc-title">Database</div></div>
+        <span class="tech-tag">MongoDB</span><span class="tech-tag">Mongoose 9</span>
+        <span class="tech-tag">Compound Indexes</span><span class="tech-tag">Schema Validation</span>
+        <span class="tech-tag">NoSQL Documents</span><span class="tech-tag">ObjectId Refs</span>
+      </div>
+      <div class="tech-card">
+        <div class="tc-hd"><div class="tc-ic purple">🔐</div><div class="tc-title">Auth & Security</div></div>
+        <span class="tech-tag">JSON Web Tokens</span><span class="tech-tag">HTTP-only Cookies</span>
+        <span class="tech-tag">Role Middlewares</span><span class="tech-tag">AdminRoute Guard</span>
+        <span class="tech-tag">ManagerRoute Guard</span><span class="tech-tag">Input Validation</span>
+      </div>
+      <div class="tech-card">
+        <div class="tc-hd"><div class="tc-ic blue">⏰</div><div class="tc-title">Background Jobs</div></div>
+        <span class="tech-tag">node-cron</span><span class="tech-tag">7:00 AM Daily</span>
+        <span class="tech-tag">Hourly Cleanup</span><span class="tech-tag">appointmentScheduler.js</span>
+        <span class="tech-tag">Auto Token Generation</span>
+      </div>
+      <div class="tech-card">
+        <div class="tc-hd"><div class="tc-ic green">🛠</div><div class="tc-title">Dev Tools</div></div>
+        <span class="tech-tag">VS Code</span><span class="tech-tag">Postman</span>
+        <span class="tech-tag">Git & GitHub</span><span class="tech-tag">npm</span>
+        <span class="tech-tag">dotenv</span><span class="tech-tag">nodemon</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SLIDE 7: MVC Architecture ══ -->
+<div class="slide" id="slide-7">
+  <div class="slide-header">
+    <div class="slide-header-left">
+      <div class="slide-number">07</div>
+      <div><div class="slide-title-text">System Architecture — MVC Pattern</div><div class="slide-subtitle-text">Model-View-Controller with centralized routing</div></div>
+    </div>
+    <div class="slide-logo-pill">🏗 Architecture</div>
+  </div>
+  <div class="slide-divider"></div>
+  <div class="slide-body">
+    <div class="two-col">
+      <div style="display:flex;flex-direction:column;justify-content:center;gap:7px">
+        <div class="arch-box" style="background:#eff6ff;border-color:#bfdbfe">
+          <div class="abt" style="color:#1d4ed8">👤 View Layer (React Frontend)</div>
+          <div class="abs">Admin Dashboard · Staff Counter · User Live Tracker · Login Pages</div>
+        </div>
+        <div class="arch-arr">⬇ HTTP Request via Axios</div>
+        <div class="arch-box" style="background:#f0fdf4;border-color:#bbf7d0">
+          <div class="abt" style="color:#15803d">⚙ Controller Layer (Express.js)</div>
+          <div class="abs">auth · token · counter · appointment · dashboard controllers</div>
+        </div>
+        <div class="arch-arr">⬇ Mongoose Query</div>
+        <div class="arch-box" style="background:#faf5ff;border-color:#ddd6fe">
+          <div class="abt" style="color:#6d28d9">📦 Model Layer (Mongoose Schemas)</div>
+          <div class="abs">User · QueueToken · Appointment · Branch · Counter · VisitHistory</div>
+        </div>
+        <div class="arch-arr">⬇ Read / Write</div>
+        <div class="arch-box" style="background:#fff7ed;border-color:#fed7aa">
+          <div class="abt" style="color:#c2410c">🗄 MongoDB — Central Database</div>
+          <div class="abs">All roles, tokens, analytics, history — one source of truth</div>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <div class="c-card" style="flex:1">
+          <h3><span class="ic blue">📁</span>Key Models (7 Collections)</h3>
+          <ul>
+            <li><strong>User.model.js</strong> — Admin, Staff & User accounts with roles</li>
+            <li><strong>QueueToken.model.js</strong> — Tokens + status lifecycle</li>
+            <li><strong>Appointment.model.js</strong> — Advance booking management</li>
+            <li><strong>Counter.model.js</strong> — Physical counter & staff assignment</li>
+            <li><strong>VisitHistory.model.js</strong> — Completed logs for analytics</li>
+            <li><strong>Branch.model.js & Service.model.js</strong> — Config</li>
+          </ul>
+        </div>
+        <div class="c-card" style="flex:1">
+          <h3><span class="ic green">🔀</span>Centralized Routing (server.js)</h3>
+          <ul>
+            <li>All requests enter via single <strong>server.js</strong> entry point</li>
+            <li>JWT middleware validates every protected route automatically</li>
+            <li>AdminRoute / ManagerRoute middleware guards role access</li>
+            <li><strong>/api/auth</strong> → authentication + registration routes</li>
+            <li><strong>/api/token</strong> → queue token generation & tracking</li>
+            <li><strong>/api/staff</strong> → counter & queue processing routes</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SLIDE 8: User Workflow ══ -->
+<div class="slide" id="slide-8">
+  <div class="slide-header">
+    <div class="slide-header-left">
+      <div class="slide-number">08</div>
+      <div><div class="slide-title-text">User / Customer Workflow</div><div class="slide-subtitle-text">Complete step-by-step journey from arrival to service completion</div></div>
+    </div>
+    <div class="slide-logo-pill">🙋 User Flow</div>
+  </div>
+  <div class="slide-divider"></div>
+  <div class="slide-body">
+    <div class="two-col">
+      <div class="flow-steps">
+        <div class="flow-step">
+          <div class="step-n">1</div>
+          <div class="step-c"><h4>Register & Login</h4><p>Create account (Name, Email, Phone). JWT token issued. Redirected to personal User dashboard.</p></div>
+        </div>
+        <div class="flow-step">
+          <div class="step-n">2</div>
+          <div class="step-c"><h4>Choose Path: Walk-in OR Appointment</h4><p>Option A: Scan QR Code at branch → instant walk-in token. Option B: Pre-book future date/slot.</p></div>
+        </div>
+        <div class="flow-step">
+          <div class="step-n">3</div>
+          <div class="step-c"><h4>Token Generated</h4><p>Backend atomically allocates unique token (e.g. SERV-005). Priority queue sorting applied automatically.</p></div>
+        </div>
+        <div class="flow-step">
+          <div class="step-n">4</div>
+          <div class="step-c"><h4>Live Queue Tracking</h4><p>Dashboard shows: Token Status (waiting/called/serving) · Tokens Ahead · Estimated Wait Time.</p></div>
+        </div>
+      </div>
+      <div class="flow-steps">
+        <div class="flow-step">
+          <div class="step-n">5</div>
+          <div class="step-c"><h4>Alert: Your Turn!</h4><p>Staff calls token → status → "called" → screen alert fires → customer walks to counter.</p></div>
+        </div>
+        <div class="flow-step">
+          <div class="step-n">6</div>
+          <div class="step-c"><h4>Service at Counter</h4><p>Staff starts serving → token becomes "serving" → service request is processed by agent.</p></div>
+        </div>
+        <div class="flow-step">
+          <div class="step-n">7</div>
+          <div class="step-c"><h4>Transfer or Complete</h4><p>If secondary help needed → transfer. Otherwise Staff marks "Complete" → counter freed.</p></div>
+        </div>
+        <div class="flow-step" style="border-color:#dbeafe;background:#f0f6ff">
+          <div class="step-n" style="background:#0ea5e9">★</div>
+          <div class="step-c"><h4 style="color:#1d4ed8">AI Wait Time Formula</h4><p><strong>Wait = (Tokens Ahead × Avg Duration) ÷ Active Counters</strong> — calculated real-time.</p></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SLIDE 9: Staff & Admin Workflow ══ -->
+<div class="slide" id="slide-9">
+  <div class="slide-header">
+    <div class="slide-header-left">
+      <div class="slide-number">09</div>
+      <div><div class="slide-title-text">Staff & Admin Workflow</div><div class="slide-subtitle-text">Counter operations and system administration flows</div></div>
+    </div>
+    <div class="slide-logo-pill">🧑‍💼 Operations</div>
+  </div>
+  <div class="slide-divider"></div>
+  <div class="slide-body">
+    <div class="two-col">
+      <div>
+        <div style="font-size:11.5px;font-weight:700;color:#15803d;background:#dcfce7;display:inline-flex;padding:4px 12px;border-radius:7px;margin-bottom:10px">Staff Workflow</div>
+        <div class="flow-steps">
+          <div class="flow-step">
+            <div class="step-n" style="background:#16a34a">1</div>
+            <div class="step-c"><h4>Login & Open Counter</h4><p>Staff logs in → sees assigned counter → clicks "Open Counter" to become active in the queue.</p></div>
+          </div>
+          <div class="flow-step">
+            <div class="step-n" style="background:#16a34a">2</div>
+            <div class="step-c"><h4>Call Next Token</h4><p>Backend queries: waiting tokens sorted Priority → queuePosition → createdAt. Highest priority first.</p></div>
+          </div>
+          <div class="flow-step">
+            <div class="step-n" style="background:#16a34a">3</div>
+            <div class="step-c"><h4>Serve → Complete / No-Show</h4><p>Mark "Start Serving" → process request → "Complete" or "No-Show" if customer absent.</p></div>
+          </div>
+          <div class="flow-step">
+            <div class="step-n" style="background:#16a34a">4</div>
+            <div class="step-c"><h4>Break Mode / Close Counter</h4><p>Staff takes break → queue pauses for this counter. End of shift → "Close Counter".</p></div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div style="font-size:11.5px;font-weight:700;color:#1d4ed8;background:#dbeafe;display:inline-flex;padding:4px 12px;border-radius:7px;margin-bottom:10px">Admin Workflow</div>
+        <div class="flow-steps">
+          <div class="flow-step">
+            <div class="step-n">1</div>
+            <div class="step-c"><h4>Initial System Setup</h4><p>Admin creates branch → adds services → configures service counters for that branch.</p></div>
+          </div>
+          <div class="flow-step">
+            <div class="step-n">2</div>
+            <div class="step-c"><h4>Create Staff Accounts</h4><p>Admin registers Staff → assigns to specific counters → defines their services and permissions.</p></div>
+          </div>
+          <div class="flow-step">
+            <div class="step-n">3</div>
+            <div class="step-c"><h4>Generate QR Code Poster</h4><p>Admin generates printable QR for branch → customers scan to get walk-in tokens instantly.</p></div>
+          </div>
+          <div class="flow-step">
+            <div class="step-n">4</div>
+            <div class="step-c"><h4>Monitor & Analytics</h4><p>Real-time dashboard: daily tokens served, average wait times, staff efficiency, cancellations.</p></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SLIDE 10: Cron & Security ══ -->
+<div class="slide" id="slide-10">
+  <div class="slide-header">
+    <div class="slide-header-left">
+      <div class="slide-number">10</div>
+      <div><div class="slide-title-text">Background Jobs & Security Logic</div><div class="slide-subtitle-text">Automated scheduler + rate limiting explained</div></div>
+    </div>
+    <div class="slide-logo-pill">⏰ Automation</div>
+  </div>
+  <div class="slide-divider"></div>
+  <div class="slide-body">
+    <div class="two-col">
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <div class="c-card" style="flex:1">
+          <h3><span class="ic orange">⏰</span>Cron Scheduler — appointmentScheduler.js</h3>
+          <ul>
+            <li><strong>Daily 7:00 AM (0 7 * * *)</strong> — Checks all appointments for today → auto-creates QueueToken for each → customers queued before arriving</li>
+            <li><strong>Hourly (0 * * * *)</strong> — Scans stale/expired tokens → marks cancelled → cleans database automatically</li>
+            <li>Runs silently in background every day — zero manual intervention needed</li>
+          </ul>
+        </div>
+        <div class="c-card" style="flex:1">
+          <h3><span class="ic purple">🔀</span>Priority Queue Sorting</h3>
+          <div class="code-block" style="height:auto;padding:10px 14px;font-size:11px">
+            <span class="cmt">// MongoDB query — priority auto-sort</span><br/>
+            QueueToken.find({<br/>
+            &nbsp;&nbsp;status: { <span class="kw">$in</span>: [<span class="str">"waiting"</span>, <span class="str">"called"</span>] }<br/>
+            }).sort({<br/>
+            &nbsp;&nbsp;priority: <span class="num">1</span>,&nbsp;&nbsp;<span class="cmt">// 1=Emergency first</span><br/>
+            &nbsp;&nbsp;queuePosition: <span class="num">1</span>,<span class="cmt">// then order</span><br/>
+            &nbsp;&nbsp;createdAt: <span class="num">1</span>&nbsp;&nbsp;<span class="cmt">// then arrival time</span><br/>
+            });
+          </div>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <div class="c-card" style="flex:1">
+          <h3><span class="ic blue">🛡</span>Rate Limiting (express-rate-limit)</h3>
+          <ul>
+            <li><strong>Login Limiter</strong> — Max 10 failed logins per 10 minutes per IP (blocks brute force)</li>
+            <li><strong>Auth Limiter</strong> — Max 30 auth requests per 15 minutes</li>
+            <li><strong>API Limiter</strong> — Max 1000 API calls per 15 minutes (blocks DDoS)</li>
+            <li>HTTP-only cookies prevent XSS token theft</li>
+            <li>Mongoose schema validators prevent NoSQL injection</li>
+          </ul>
+        </div>
+        <div class="c-card" style="flex:1">
+          <h3><span class="ic green">📈</span>Visit Archival Logic</h3>
+          <ul>
+            <li>Token marked "Served" → counter released → isOccupied = false</li>
+            <li><strong>Total Wait</strong> = calledAt − arrivedAt (in minutes)</li>
+            <li><strong>Service Time</strong> = servedAt − calledAt (in minutes)</li>
+            <li>VisitHistory document auto-created for lifetime reporting</li>
+            <li>Admin sees daily averages from accumulated VisitHistory data</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SLIDE 11: Database Design ══ -->
+<div class="slide" id="slide-11">
+  <div class="slide-header">
+    <div class="slide-header-left">
+      <div class="slide-number">11</div>
+      <div><div class="slide-title-text">Database Design</div><div class="slide-subtitle-text">MongoDB schemas, relationships & data architecture</div></div>
+    </div>
+    <div class="slide-logo-pill">🗄 Database</div>
+  </div>
+  <div class="slide-divider"></div>
+  <div class="slide-body">
+    <div class="two-col">
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <div class="c-card" style="flex:1">
+          <h3><span class="ic orange">📦</span>Main Collections (7 Models)</h3>
+          <ul>
+            <li><strong>users</strong> — role, name, email, hashedPassword, branchId</li>
+            <li><strong>queuetokens</strong> — tokenNumber, userId, status, priority, queuePosition, serviceId, counterId, timestamps</li>
+            <li><strong>appointments</strong> — userId, branchId, serviceId, scheduledDate, slot, status</li>
+            <li><strong>branches</strong> — name, location, isActive, QR config data</li>
+            <li><strong>services</strong> — name, branchId, avgServiceDuration</li>
+            <li><strong>counters</strong> — name, staffId, serviceId, isOccupied, isOpen</li>
+            <li><strong>visithistories</strong> — tokenId, waitMins, serviceMins, date</li>
+          </ul>
+        </div>
+        <div class="c-card">
+          <h3><span class="ic blue">🔗</span>Data Relationships</h3>
+          <p style="font-size:12px;color:var(--text-mid);line-height:1.6;margin-top:4px">
+            Branch → has many Services → each Service → has many Counters.<br/>
+            User → generates QueueTokens → linked to Service + Counter.<br/>
+            Completed Token → spawns VisitHistory for analytics reports.
+          </p>
+        </div>
+      </div>
+      <div class="code-block">
+        <span class="cmt">// QueueToken Schema (core model)</span><br/>
+        <span class="kw">const</span> tokenSchema = <span class="kw">new</span> Schema({<br/>
+        &nbsp;&nbsp;tokenNumber: { type: <span class="str">String</span>, required: <span class="kw">true</span> },<br/>
+        &nbsp;&nbsp;userId:&nbsp;&nbsp;&nbsp;&nbsp;{ type: ObjectId, ref: <span class="str">'User'</span> },<br/>
+        &nbsp;&nbsp;serviceId: { type: ObjectId, ref: <span class="str">'Service'</span> },<br/>
+        &nbsp;&nbsp;counterId: { type: ObjectId, ref: <span class="str">'Counter'</span> },<br/>
+        &nbsp;&nbsp;status: {<br/>
+        &nbsp;&nbsp;&nbsp;&nbsp;type: <span class="str">String</span>,<br/>
+        &nbsp;&nbsp;&nbsp;&nbsp;enum: [<span class="str">'waiting'</span>,<span class="str">'called'</span>,<span class="str">'serving'</span>,<br/>
+        &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="str">'served'</span>,<span class="str">'no-show'</span>],<br/>
+        &nbsp;&nbsp;&nbsp;&nbsp;default: <span class="str">'waiting'</span><br/>
+        &nbsp;&nbsp;},<br/>
+        &nbsp;&nbsp;priority:&nbsp;&nbsp;&nbsp;&nbsp;{ type: <span class="str">Number</span>, default: <span class="num">4</span> },<br/>
+        &nbsp;&nbsp;<span class="cmt">// 1=Emergency 2=VIP 3=Senior 4=Normal</span><br/>
+        &nbsp;&nbsp;queuePosition: { type: <span class="str">Number</span> },<br/>
+        &nbsp;&nbsp;arrivedAt: Date, calledAt: Date, servedAt: Date,<br/>
+        &nbsp;&nbsp;source: { type: <span class="str">String</span>,<br/>
+        &nbsp;&nbsp;&nbsp;&nbsp;enum: [<span class="str">'walkin'</span>, <span class="str">'appointment'</span>] }<br/>
+        }, { timestamps: <span class="kw">true</span> });<br/><br/>
+        <span class="cmt">// Compound index for fast priority sort</span><br/>
+        tokenSchema.index({<br/>
+        &nbsp;&nbsp;priority: <span class="num">1</span>, queuePosition: <span class="num">1</span>, createdAt: <span class="num">1</span><br/>
+        });
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SLIDE 12: Screenshots — Login & Admin Dashboard ══ -->
+<div class="slide" id="slide-12">
+  <div class="slide-header">
+    <div class="slide-header-left">
+      <div class="slide-number">12</div>
+      <div><div class="slide-title-text">Authentication & Admin Dashboard</div><div class="slide-subtitle-text">Secure login and real-time overview metrics</div></div>
+    </div>
+    <div class="slide-logo-pill">📸 Screenshots</div>
+  </div>
+  <div class="slide-divider"></div>
+  <div class="slide-body">
+    <div class="two-col">
+      <div style="display:flex;flex-direction:column;gap:8px;height:100%">
+        <div style="font-size:11px;font-weight:600;color:var(--text-light);text-transform:uppercase;letter-spacing:0.5px">🔐 Secure Login Interface</div>
+        <div class="ss-frame" style="flex:1">
+          <img src="screenshots/login.png" alt="Login Page" />
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;height:100%">
+        <div style="font-size:11px;font-weight:600;color:var(--text-light);text-transform:uppercase;letter-spacing:0.5px">📊 Real-Time Admin Dashboard</div>
+        <div class="ss-frame" style="flex:1">
+          <img src="screenshots/admin_dashboard.png" alt="Admin Dashboard" />
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SLIDE 13: Screenshots — Branches & Counters ══ -->
+<div class="slide" id="slide-13">
+  <div class="slide-header">
+    <div class="slide-header-left">
+      <div class="slide-number">13</div>
+      <div><div class="slide-title-text">Branches & Counter Setup</div><div class="slide-subtitle-text">Branch configurations and staff counter assignments</div></div>
+    </div>
+    <div class="slide-logo-pill">📸 Screenshots</div>
+  </div>
+  <div class="slide-divider"></div>
+  <div class="slide-body">
+    <div class="two-col">
+      <div style="display:flex;flex-direction:column;gap:8px;height:100%">
+        <div style="font-size:11px;font-weight:600;color:var(--text-light);text-transform:uppercase;letter-spacing:0.5px">🏢 Branch & Services Configuration</div>
+        <div class="ss-frame" style="flex:1">
+          <img src="screenshots/branches_page.png" alt="Branches Page" />
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;height:100%">
+        <div style="font-size:11px;font-weight:600;color:var(--text-light);text-transform:uppercase;letter-spacing:0.5px">💻 Physical Counter Allocation</div>
+        <div class="ss-frame" style="flex:1">
+          <img src="screenshots/counters_page.png" alt="Counters Page" />
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SLIDE 14: Screenshots — Queue Tokens & Visit History ══ -->
+<div class="slide" id="slide-14">
+  <div class="slide-header">
+    <div class="slide-header-left">
+      <div class="slide-number">14</div>
+      <div><div class="slide-title-text">Tokens & Analytics</div><div class="slide-subtitle-text">Live token tracking and visit history reports</div></div>
+    </div>
+    <div class="slide-logo-pill">📸 Screenshots</div>
+  </div>
+  <div class="slide-divider"></div>
+  <div class="slide-body">
+    <div class="two-col">
+      <div style="display:flex;flex-direction:column;gap:8px;height:100%">
+        <div style="font-size:11px;font-weight:600;color:var(--text-light);text-transform:uppercase;letter-spacing:0.5px">🎟 Active Queue Tokens</div>
+        <div class="ss-frame" style="flex:1">
+          <img src="screenshots/tokens_page.png" alt="Tokens Page" />
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;height:100%">
+        <div style="font-size:11px;font-weight:600;color:var(--text-light);text-transform:uppercase;letter-spacing:0.5px">📈 Visit History & Analytics</div>
+        <div class="ss-frame" style="flex:1">
+          <img src="screenshots/analytics_page.png" alt="Analytics Page" />
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SLIDE 15: Thank You ══ -->
+<div class="slide slide-end" id="slide-15">
+  <div>
+    <div class="t-badge" style="background:rgba(255,255,255,0.08);color:#94a3b8;margin:0 auto 20px"><span class="dot" style="background:#60a5fa"></span>BCA (Honours) · Akal University · July 2026</div>
+    <h1>Thank <span>You!</span></h1>
+    <p>Smart Queue Management System — A fully automated MERN stack platform<br/>eliminating manual queues for banks, hospitals & service centers</p>
+    <div class="end-pills">
+      <span class="e-pill" style="background:rgba(37,99,235,0.15);color:#60a5fa">⚛ React 18 + Vite 7</span>
+      <span class="e-pill" style="background:rgba(16,185,129,0.15);color:#34d399">🟢 Node.js + Express 5</span>
+      <span class="e-pill" style="background:rgba(245,158,11,0.15);color:#fbbf24">🍃 MongoDB + Mongoose</span>
+      <span class="e-pill" style="background:rgba(124,58,237,0.15);color:#a78bfa">🔐 JWT + RBAC</span>
+      <span class="e-pill" style="background:rgba(14,165,233,0.15);color:#38bdf8">⏰ node-cron</span>
+    </div>
+    <div class="end-contacts">
+      <div class="ec"><div class="el">Student</div><div class="ev">Taranveer Kaur</div></div>
+      <div class="ec"><div class="el">UID</div><div class="ev">232706104</div></div>
+      <div class="ec"><div class="el">Internship</div><div class="ev">TechCadd</div></div>
+      <div class="ec"><div class="el">Supervisor</div><div class="ev">Sandeep Kaur</div></div>
+      <div class="ec"><div class="el">Guided By</div><div class="ev">Dr. Upinder Kaur</div></div>
+      <div class="ec"><div class="el">HOD</div><div class="ev">Dept. of Computer Science</div></div>
+    </div>
+  </div>
+</div>
+
+</div><!-- /slides-wrapper -->
+
+<script>
+  const TOTAL = 15;
+  let current = 1;
+
+  const dotsContainer = document.getElementById('slide-dots');
+  for(let i = 1; i <= TOTAL; i++){
+    const d = document.createElement('div');
+    d.className = 'dot-item' + (i===1?' active':'');
+    d.onclick = () => goTo(i);
+    dotsContainer.appendChild(d);
+  }
+
+  function goTo(n){
+    document.getElementById('slide-'+current).classList.remove('active');
+    dotsContainer.children[current-1].classList.remove('active');
+    current = Math.max(1, Math.min(TOTAL, n));
+    document.getElementById('slide-'+current).classList.add('active');
+    dotsContainer.children[current-1].classList.add('active');
+    document.getElementById('slide-counter').textContent = current + ' / ' + TOTAL;
+    document.getElementById('progress-fill').style.width = (current/TOTAL*100)+'%';
+  }
+
+  function nextSlide(){ goTo(current+1); }
+  function prevSlide(){ goTo(current-1); }
+  function toggleFS(){
+    document.body.classList.toggle('fullscreen');
+  }
+
+  document.addEventListener('keydown', e => {
+    if(e.key==='ArrowRight'||e.key===' '){ e.preventDefault(); nextSlide(); }
+    if(e.key==='ArrowLeft'){ e.preventDefault(); prevSlide(); }
+    if(e.key==='f'||e.key==='F') toggleFS();
+    if(e.key==='Escape') document.body.classList.remove('fullscreen');
+  });
+
+  document.getElementById('progress-fill').style.width = (1/TOTAL*100)+'%';
+</script>
+</body>
+</html>
